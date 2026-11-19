@@ -12,6 +12,13 @@ export const getWorkTotalCost = (work: Pick<Work, 'consultancy_cost' | 'metadata
   return getGstInclusiveCost(baseCost, includeGst);
 };
 
+export const getFinancialProgress = (work: Pick<Work, 'consultancy_cost' | 'metadata' | 'financial_data'>): number => {
+  const totalCost = getWorkTotalCost(work);
+  if (totalCost <= 0) return 0;
+  const received = Number(work.financial_data?.amount) || 0;
+  return Math.min(100, Math.max(0, Math.round((received / totalCost) * 100)));
+};
+
 export const getWorkBaseCost = (work: Pick<Work, 'consultancy_cost' | 'metadata'>): number => {
   const metadataBaseCost = Number(work.metadata?.base_cost);
   if (work.metadata?.base_cost !== undefined && work.metadata.base_cost !== null && Number.isFinite(metadataBaseCost)) {

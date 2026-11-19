@@ -165,6 +165,7 @@ export default function WorkDetail() {
     it: '',
     lc: '',
     sd: '',
+    hold_amount: '',
     bill_no: 'I/R',
     work_detail: ''
   });
@@ -534,9 +535,42 @@ export default function WorkDetail() {
     await recordSystemActivity(`${actorName} resolved the issue on: "${particular?.label}".`);
   };
 
+  const handleToggleHoldPayment = async (paymentId: string) => {
+    if (!work || !id || !work.financial_data?.payments) return;
+    const currentFinancial = work.financial_data;
+    const target = currentFinancial.payments.find(p => p.id === paymentId);
+    if (!target) return;
+
+    const nextHeld = !target.is_held;
+    const updatedPayments = currentFinancial.payments.map(p =>
+      p.id === paymentId ? { ...p, is_held: nextHeld } : p
+    );
+
+    const updatedFinancial = {
+      ...currentFinancial,
+      payments: updatedPayments,
+    };
+
+    setWork({ ...work, financial_data: updatedFinancial });
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await supabase.from('works').update({ financial_data: updatedFinancial } as any).eq('id', id);
+    if (error) {
+      toast({
+        title: 'Unable to update payment status',
+        description: getReadableError(error),
+        variant: 'destructive',
+      });
+    } else {
+      toast({
+        title: nextHeld ? 'Payment Placed on Hold' : 'Payment Released',
+        description: `${target.bill_no || 'Payment'} (₹${target.amount.toLocaleString('en-IN')}) is now ${nextHeld ? 'on hold' : 'released'}.`,
+      });
+    }
+  };
+
   const handleBillTypeChange = (type: 'F' | 'R') => {
-    if (!work?.financial_data?.payments) return;
-    const payments = work.financial_data.payments;
+    const payments = work?.financial_data?.payments || [];
     const runningBills = payments.filter(p => !p.bill_no?.endsWith('/F'));
 
     if (type === 'F') {
@@ -614,6 +648,7 @@ export default function WorkDetail() {
               lc: Number(newPayment.lc) || 0,
               sd: Number(newPayment.sd) || 0,
             },
+            hold_amount: Number(newPayment.hold_amount) || 0,
             bill_no: newPayment.bill_no || 'I/R',
             work_detail: newPayment.work_detail
           };
@@ -634,6 +669,7 @@ export default function WorkDetail() {
           lc: Number(newPayment.lc) || 0,
           sd: Number(newPayment.sd) || 0,
         },
+        hold_amount: Number(newPayment.hold_amount) || 0,
         bill_no: newPayment.bill_no || 'I/R',
         work_detail: newPayment.work_detail
       };
@@ -796,6 +832,9 @@ export default function WorkDetail() {
 
   const getProgressValue = () => {
     if (!work) return 0;
+    if (stats.total > 0) {
+      return Math.round((stats.completed / stats.total) * 100);
+    }
     const statusProgress: Record<string, number> = { 'Pipeline': 10, 'Running R1': 40, 'Running R2': 60, 'Completed C1': 100, 'Completed C2': 100, 'Completed C1*': 100 };
     return statusProgress[work.status] || 0;
   };
@@ -952,11 +991,22 @@ export default function WorkDetail() {
                 <h1 className="text-lg leading-relaxed text-foreground font-semibold italic font-heading break-words">
                   {workNameParts[0] || work.work_name}
                 </h1>
-                {workNameParts.length > 1 && (
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm leading-relaxed text-foreground">
-                    {workNameParts.slice(1).map((part, index) => <li key={index}>{part}</li>)}
-                  </ul>
-                )}
+                {(() => {
+                  const quoteItems = Array.isArray((work.metadata as any)?.quote_items)
+                    ? ((work.metadata as any).quote_items as Array<{ particular?: string }>)
+                    : [];
+                  const extraParticulars = quoteItems
+                    .slice(1)
+                    .map(item => (item.particular || '').trim())
+                    .filter(Boolean);
+                  const bulletItems = workNameParts.length > 1 ? workNameParts.slice(1) : extraParticulars;
+                  if (bulletItems.length === 0) return null;
+                  return (
+                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm leading-relaxed text-foreground">
+                      {bulletItems.map((part, index) => <li key={index}>{part}</li>)}
+                    </ul>
+                  );
+                })()}
               </div>
             </div>
             <div className="text-left md:text-right shrink-0 pt-1 md:pt-0">
@@ -1464,12 +1514,26 @@ export default function WorkDetail() {
                       ))}
                     </div>
                   </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[9px] font-black uppercase tracking-widest text-muted-foreground/70 px-1">Hold Amount</label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[10px] text-amber-600/70 font-black">₹</span>
+                      <input
+                        type="number"
+                        value={newPayment.hold_amount}
+                        onChange={(e) => setNewPayment({ ...newPayment, hold_amount: e.target.value })}
+                        className="w-full bg-background/50 rounded-xl border border-amber-500/30 pl-7 pr-3 py-2 text-xs font-bold text-amber-700 dark:text-amber-400 outline-none focus:bg-background focus:ring-2 focus:ring-amber-500/20 transition-colors"
+                        placeholder="Custom hold amount (optional)"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 <div className="mt-5 pt-4 border-t border-primary/5 flex flex-col gap-3">
                   <div className="flex justify-between items-center px-1">
                     <span className="text-[9px] font-black uppercase text-muted-foreground/60 tracking-widest">Net Realizable</span>
-                    <span className="text-lg font-black text-primary tracking-tight">₹{((Number(newPayment.amount) || 0) - ((Number(newPayment.gst) || 0) + (Number(newPayment.it) || 0) + (Number(newPayment.lc) || 0) + (Number(newPayment.sd) || 0))).toLocaleString('en-IN')}</span>
+                    <span className="text-lg font-black text-primary tracking-tight">₹{((Number(newPayment.amount) || 0) - ((Number(newPayment.gst) || 0) + (Number(newPayment.it) || 0) + (Number(newPayment.lc) || 0) + (Number(newPayment.sd) || 0) + (Number(newPayment.hold_amount) || 0))).toLocaleString('en-IN')}</span>
                   </div>
                   {editingPaymentId ? (
                     <div className="flex gap-2">
@@ -1501,6 +1565,7 @@ export default function WorkDetail() {
                           <th className="px-2 py-4 text-right text-red-600">IT</th>
                           <th className="px-2 py-4 text-right text-red-600">LC</th>
                           <th className="px-2 py-4 text-right text-red-600">SD</th>
+                          <th className="px-2 py-4 text-right text-amber-600">Hold</th>
                           <th className="px-2 py-4 text-right text-primary">Net</th>
                           <th className="pl-2 pr-6 py-4 text-center">Actions</th>
                         </tr>
@@ -1509,12 +1574,17 @@ export default function WorkDetail() {
                         {financial.payments?.length ? (
                           financial.payments.map((payment) => {
                             const pDeductions = (Number(payment.deductions?.gst) || 0) + (Number(payment.deductions?.it) || 0) + (Number(payment.deductions?.lc) || 0) + (Number(payment.deductions?.sd) || 0);
-                            const pNet = payment.amount - pDeductions;
+                            const pNet = payment.amount - pDeductions - (Number(payment.hold_amount) || 0);
                             const isBeingEdited = editingPaymentId === payment.id;
                             return (
-                              <tr key={payment.id} className={cn("group hover:bg-muted/5 transition-colors", isBeingEdited && "bg-amber-50/20 hover:bg-amber-50/30 border-l-4 border-l-amber-500")}>
+                              <tr key={payment.id} className={cn("group hover:bg-muted/5 transition-colors", isBeingEdited && "bg-amber-50/20 hover:bg-amber-50/30 border-l-4 border-l-amber-500", payment.is_held && "bg-amber-500/5")}>
                                 <td className="pl-6 pr-2 py-3.5">
-                                  <span className={cn("px-2 py-1 rounded-lg font-black text-[9px] tracking-widest uppercase", payment.bill_no?.endsWith('/F') ? "bg-orange-100 text-orange-700" : "bg-primary/10 text-primary")}>{payment.bill_no || '-'}</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={cn("px-2 py-1 rounded-lg font-black text-[9px] tracking-widest uppercase", payment.bill_no?.endsWith('/F') ? "bg-orange-100 text-orange-700" : "bg-primary/10 text-primary")}>{payment.bill_no || '-'}</span>
+                                    {payment.is_held && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 font-black text-[8px] uppercase tracking-wider">Held</span>
+                                    )}
+                                  </div>
                                 </td>
                                 <td className="px-2 py-3.5 text-[11px] font-bold text-muted-foreground whitespace-nowrap">{payment.date}</td>
                                 <td className="px-2 py-3.5 text-right font-black text-xs tracking-tight whitespace-nowrap">₹{payment.amount.toLocaleString('en-IN')}</td>
@@ -1522,6 +1592,7 @@ export default function WorkDetail() {
                                 <td className="px-2 py-3.5 text-right font-medium text-xs text-red-600/80 whitespace-nowrap">₹{(payment.deductions?.it || 0).toLocaleString('en-IN')}</td>
                                 <td className="px-2 py-3.5 text-right font-medium text-xs text-red-600/80 whitespace-nowrap">₹{(payment.deductions?.lc || 0).toLocaleString('en-IN')}</td>
                                 <td className="px-2 py-3.5 text-right font-medium text-xs text-red-600/80 whitespace-nowrap">₹{(payment.deductions?.sd || 0).toLocaleString('en-IN')}</td>
+                                <td className="px-2 py-3.5 text-right font-medium text-xs text-amber-600/80 whitespace-nowrap">₹{(Number(payment.hold_amount) || 0).toLocaleString('en-IN')}</td>
                                 <td className="px-2 py-3.5 text-right whitespace-nowrap">
                                   <div className="inline-flex items-center px-2 py-0.5 rounded-lg bg-green-500/5 border border-green-500/10">
                                     <span className="text-[11px] font-black text-green-600">₹{pNet.toLocaleString('en-IN')}</span>
@@ -1538,7 +1609,7 @@ export default function WorkDetail() {
                           })
                         ) : (
                           <tr>
-                            <td colSpan={9} className="px-6 py-24 text-center text-xs font-black uppercase opacity-20 tracking-widest">No payment records found</td>
+                            <td colSpan={10} className="px-6 py-24 text-center text-xs font-black uppercase opacity-20 tracking-widest">No payment records found</td>
                           </tr>
                         )}
                       </tbody>

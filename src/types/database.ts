@@ -74,6 +74,8 @@ export interface Work {
       };
       bill_no?: string;
       work_detail?: string;
+      is_held?: boolean;
+      hold_amount?: number;
     }>;
     deductions: {
       gst: number;

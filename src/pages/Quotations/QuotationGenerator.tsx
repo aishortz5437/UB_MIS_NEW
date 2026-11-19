@@ -11,7 +11,23 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  Edit3
+  Edit3,
+  Copy,
+  Sparkles,
+  Building2,
+  UserCheck,
+  FileText,
+  Check,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Eye,
+  Layers,
+  ArrowUp,
+  ArrowDown,
+  X,
+  IndianRupee,
+  Hash
 } from 'lucide-react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -26,95 +42,99 @@ import { useUnsavedChanges } from '@/hooks/useUnsavedChanges';
 // --- SERVICE PARTICULAR PRESETS ---
 const SERVICE_PRESETS = [
   {
+    title: 'Detailed Project Report (DPR)',
     particular: 'Preparation of Detailed Project Report (DPR) including alignment design, drawings & cost estimation',
     unit: 'Job',
     rate: 0,
     qty: 1
   },
   {
+    title: 'Topographical Survey',
     particular: 'Topographical Survey using Total Station / DGPS and establishing benchmark control points',
     unit: 'Km',
     rate: 0,
     qty: 1
   },
   {
+    title: 'Geotechnical Investigation',
     particular: 'Subsoil Exploration & Geotechnical Investigation including borehole drilling and standard penetration test (SPT)',
     unit: 'Mtr',
     rate: 0,
     qty: 1
   },
   {
+    title: 'Traffic Volume Survey',
     particular: 'Traffic Volume Survey (7-day 24-hour Classified Volume Count & Axle Load Spectrum study)',
     unit: 'Station',
     rate: 0,
     qty: 1
   },
   {
+    title: 'Hydrological & Hydraulic Study',
     particular: 'Hydrological and Hydraulic Study for bridge and cross-drainage structures as per IRC SP-13',
     unit: 'Site',
     rate: 0,
     qty: 1
   },
   {
+    title: 'Architectural & Structural Drawings',
     particular: 'Preparation of Architectural & Structural Drawings, GAD and 3D Visualizations',
     unit: 'Set',
+    rate: 0,
+    qty: 1
+  },
+  {
+    title: 'Road Safety Audit',
+    particular: 'Comprehensive Road Safety Audit (RSA) for proposed alignment as per IRC:SP:88',
+    unit: 'Km',
+    rate: 0,
+    qty: 1
+  },
+  {
+    title: 'Proof Consultancy / Vetting',
+    particular: 'Proof consultancy and structural design vetting of civil engineering structures',
+    unit: 'Job',
     rate: 0,
     qty: 1
   }
 ];
 
+const COMMON_UNITS = ['Job', 'Km', 'Mtr', 'Site', 'Set', 'Month', 'Nos', 'Lumpsum'];
+
+const SUBJECT_TEMPLATES = [
+  'Preparation of Detailed Project Report (DPR) for ',
+  'Topographical Survey and Geotechnical Investigation for ',
+  'Consultancy Services for Feasibility Study of ',
+  'Structural Design and Cost Estimation for ',
+  'Hydrological & Hydraulic Study for Bridge across '
+];
+
+const NOTE_PRESETS = [
+  'GST as applicable will be extra.',
+  'Validity of this quotation is 30 days from date of issue.',
+  'Work will commence within 7 days of receiving the Work Order / LOA.',
+  'Field investigation is subject to clear weather and site access.',
+  'Statutory and departmental approval fees shall be borne by the client.'
+];
+
 // --- RECIPIENT PRESET OPTIONS ---
 const RECIPIENT_TITLE_OPTIONS = [
   'Executive Engineer',
-  'Superintending Engineer',
   'Chief Engineer',
-  'Assistant Engineer',
-  'Project Director',
   'Project Manager',
-  'General Manager',
-  'Director',
-  'Municipal Commissioner',
-  'District Magistrate',
 ];
 
 const RECIPIENT_DIVISION_OPTIONS = [
   'Provincial Division',
   'Construction Division',
   'Temporary Division',
-  'National Highway Division',
-  'PMGSY Division',
-  'Irrigation Division',
-  'Minor Irrigation Division',
-  'World Bank Division',
-  'ADB Division',
-  'Project Implementation Unit (PIU)',
-  'Rural Works Department Division',
-  'Maintenance Division',
-  'Electrical & Mechanical Division',
+  'National Highway',
+  'PMGSY',
+  'Rural Works Department',
 ];
 
 const RECIPIENT_DEPARTMENT_OPTIONS = [
   'Public Works Department',
-  'PMGSY',
-  'Irrigation Department',
-  'Minor Irrigation Department',
-  'Rural Works Department',
-  'Uttarakhand Jal Sansthan',
-  'Uttarakhand Peyjal Nigam',
-  'BRIDCUL',
-  'National Highways Authority of India',
-  'Ministry of Road Transport & Highways',
-  'Urban Development Department',
-  'Mussoorie Dehradun Development Authority',
-  'Haridwar Roorkee Development Authority',
-  'Smart City Limited',
-  'Uttarakhand Project Development and Construction Corporation',
-  'Central Public Works Department',
-  'Border Roads Organisation',
-  'Forest Department',
-  'Tourism Department',
-  'Education Department',
-  'Medical Health and Family Welfare Department',
 ];
 
 // --- HELPER: CONVERT NUMBER TO INDIAN WORDS ---
@@ -170,6 +190,17 @@ interface StoredQuotationMeta {
   showTerms?: boolean;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   termsData?: any;
+  date?: string | null;
+  firm?: string;
+  subsidiary?: string;
+  division_id?: string;
+  subCategory?: string | null;
+  client?: string;
+  division_display?: string;
+  department?: string;
+  address?: string;
+  subject?: string;
+  reference?: string;
 }
 
 const saveLocalQuoteMeta = (keys: (string | null | undefined)[], meta: StoredQuotationMeta) => {
@@ -243,7 +274,7 @@ const decodeUnitWithMeta = (storedUnit: string | null | undefined): {
   };
 };
 
-// Extract the column name reported missing by PostgREST (PGRST204) or PostgreSQL (42703)
+// Extract missing column reported by PostgREST or PostgreSQL
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const extractMissingColumnName = (error: any): string | null => {
   const msg = [error?.message, error?.details, error?.hint, typeof error === 'string' ? error : '']
@@ -262,7 +293,7 @@ const extractMissingColumnName = (error: any): string | null => {
   return null;
 };
 
-// Map stripped payload keys to possible alternate/legacy column names on quotations and quotation_items
+// Column mappings for schema tolerance
 const QUOTATION_ALTERNATE_COLUMNS: Record<string, string> = {
   quotation_date: 'date',
   department_name: 'department',
@@ -277,7 +308,6 @@ const QUOTATION_ITEM_ALTERNATE_COLUMNS: Record<string, string> = {
   description: 'particular',
 };
 
-// Probe the live schema of a table by fetching 1 row and reading its column keys
 const liveTableColumnsCache: Record<string, string[] | null> = {};
 const getLiveTableColumns = async (tableName: string): Promise<string[] | null> => {
   if (tableName in liveTableColumnsCache && liveTableColumnsCache[tableName]) {
@@ -299,7 +329,7 @@ const getLiveTableColumns = async (tableName: string): Promise<string[] | null> 
   return null;
 };
 
-// Align a payload object with the known live columns of a table (mapping known aliases automatically)
+// Align payload to live table columns
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const alignPayloadToLiveColumns = (tableName: string, rawPayload: Record<string, any>, liveCols: string[] | null): Record<string, any> => {
   if (!liveCols || liveCols.length === 0) return { ...rawPayload };
@@ -322,7 +352,7 @@ const alignPayloadToLiveColumns = (tableName: string, rawPayload: Record<string,
   return aligned;
 };
 
-// Extract the column name reported in a PostgreSQL NOT NULL constraint violation (23502)
+// Extract not-null column
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const extractNotNullColumnName = (error: any): string | null => {
   const msg = [error?.message, error?.details, error?.hint, typeof error === 'string' ? error : '']
@@ -332,8 +362,7 @@ const extractNotNullColumnName = (error: any): string | null => {
   return match?.[1] || null;
 };
 
-// Self-healing insert that automatically strips any columns not present in the live database schema
-// and supplies sensible defaults if a legacy column has a NOT NULL constraint.
+// Self-healing insert
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const adaptiveInsertSingle = async (tableName: string, initialPayload: Record<string, any>) => {
   const liveCols = await getLiveTableColumns(tableName);
@@ -351,7 +380,6 @@ const adaptiveInsertSingle = async (tableName: string, initialPayload: Record<st
     const missingCol = extractMissingColumnName(error);
     if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
       const removedValue = payload[missingCol];
-      console.warn(`[adaptiveInsertSingle] Stripping missing column '${missingCol}' from '${tableName}' payload and retrying.`);
       delete payload[missingCol];
 
       if (tableName === 'quotations' && QUOTATION_ALTERNATE_COLUMNS[missingCol]) {
@@ -366,7 +394,6 @@ const adaptiveInsertSingle = async (tableName: string, initialPayload: Record<st
 
     const notNullCol = extractNotNullColumnName(error);
     if (notNullCol) {
-      console.warn(`[adaptiveInsertSingle] Supplying fallback for NOT NULL column '${notNullCol}' on '${tableName}'.`);
       if (notNullCol === 'sn_no') {
         payload.sn_no = `W-${Date.now().toString().slice(-8)}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
         continue;
@@ -386,25 +413,18 @@ const adaptiveInsertSingle = async (tableName: string, initialPayload: Record<st
     }
 
     const errMsg = [error?.message, error?.details, error?.hint].filter(Boolean).join(' ').toLowerCase();
-    // Handle NOT NULL violation on sn_no for legacy works schemas
     if (tableName === 'works' && errMsg.includes('sn_no') && !payload.sn_no) {
       payload.sn_no = `W-${Date.now().toString().slice(-8)}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
       continue;
     }
 
-    console.error(`[adaptiveInsertSingle] Unrecoverable error on '${tableName}':`, {
-      code: error?.code,
-      message: error?.message,
-      details: error?.details,
-      hint: error?.hint,
-      payloadKeys: Object.keys(payload),
-    });
+    console.error(`[adaptiveInsertSingle] Unrecoverable error on '${tableName}':`, error);
     return { data: null, error };
   }
   return { data: null, error: new Error(`Adaptive insert into ${tableName} exceeded max retries`) };
 };
 
-// Self-healing update that automatically strips any columns not present in the live database schema
+// Self-healing update
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const adaptiveUpdateById = async (tableName: string, recordId: string, initialPayload: Record<string, any>) => {
   const liveCols = await getLiveTableColumns(tableName);
@@ -421,7 +441,6 @@ const adaptiveUpdateById = async (tableName: string, recordId: string, initialPa
     const missingCol = extractMissingColumnName(error);
     if (missingCol && Object.prototype.hasOwnProperty.call(payload, missingCol)) {
       const removedValue = payload[missingCol];
-      console.warn(`[adaptiveUpdateById] Stripping missing column '${missingCol}' from '${tableName}' update payload and retrying.`);
       delete payload[missingCol];
 
       if (tableName === 'quotations' && QUOTATION_ALTERNATE_COLUMNS[missingCol]) {
@@ -434,17 +453,20 @@ const adaptiveUpdateById = async (tableName: string, recordId: string, initialPa
       continue;
     }
 
-    console.error(`[adaptiveUpdateById] Unrecoverable error on '${tableName}':`, {
-      code: error?.code,
-      message: error?.message,
-      details: error?.details,
-      hint: error?.hint,
-      payloadKeys: Object.keys(payload),
-    });
+    console.error(`[adaptiveUpdateById] Unrecoverable error on '${tableName}':`, error);
     return { error };
   }
   return { error: new Error(`Adaptive update on ${tableName} exceeded max retries`) };
 };
+
+interface QuotationRow {
+  sn: string;
+  particular: string;
+  rate: number | string;
+  unit: string;
+  qty: number | string;
+  amount: number | string;
+}
 
 export default function QuotationGenerator() {
   const { id } = useParams();
@@ -479,19 +501,45 @@ export default function QuotationGenerator() {
   const [isDirty, setIsDirty] = useState(false);
   useUnsavedChanges(isDirty);
 
+  // UI state enhancements
+  const [activeTab, setActiveTab] = useState<'doc' | 'client' | 'items' | 'terms'>('doc');
+
+  const scrollToSection = (tab: 'doc' | 'client' | 'items' | 'terms') => {
+    setActiveTab(tab);
+    document.getElementById(`section-${tab}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleFormScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const container = e.currentTarget;
+    const scrollTop = container.scrollTop;
+    const sections: Array<'doc' | 'client' | 'items' | 'terms'> = ['doc', 'client', 'items', 'terms'];
+    let current: 'doc' | 'client' | 'items' | 'terms' = 'doc';
+    for (const key of sections) {
+      const el = document.getElementById(`section-${key}`);
+      if (el && el.offsetTop - container.offsetTop <= scrollTop + 60) {
+        current = key;
+      }
+    }
+    setActiveTab(prev => (prev === current ? prev : current));
+  };
+  const [mobileView, setMobileView] = useState<'editor' | 'preview'>('editor');
+  const [isFocusPreview, setIsFocusPreview] = useState(false);
+  const [showPresetPicker, setShowPresetPicker] = useState(false);
+
   const [termsData, setTermsData] = useState(
     initialNavState.termsData && Array.isArray(initialNavState.termsData.stages)
       ? initialNavState.termsData
       : initialLocalMeta?.termsData && Array.isArray(initialLocalMeta.termsData.stages)
         ? initialLocalMeta.termsData
         : {
-            stages: [
-              { percentage: '50%', label: 'as advance, before mobilization.' },
-              { percentage: '30%', label: 'after submitting the Draft report.' },
-              { percentage: '20%', label: 'after submitting the Final report.' }
-            ]
-          }
+          stages: [
+            { percentage: '50%', label: 'as advance, before mobilization.' },
+            { percentage: '30%', label: 'after submitting the Draft report.' },
+            { percentage: '20%', label: 'after submitting the Final report.' }
+          ]
+        }
   );
+
   const [notes, setNotes] = useState<string[]>(
     Array.isArray(initialNavState.notes)
       ? initialNavState.notes
@@ -499,6 +547,7 @@ export default function QuotationGenerator() {
         ? initialLocalMeta.notes
         : ["GST as applicable will be extra."]
   );
+
   const isEditMode = location.pathname.includes('/edit/');
 
   const [header, setHeader] = useState({
@@ -508,7 +557,7 @@ export default function QuotationGenerator() {
     ubSection: '',
     division_id: '',
     subCategory: '',
-    date: '', // Made optional, defaults to empty
+    date: '',
     client: 'Executive Engineer',
     division_display: '',
     department: '',
@@ -517,15 +566,6 @@ export default function QuotationGenerator() {
     reference: '',
     docType: 'Quotation',
   });
-
-interface QuotationRow {
-  sn: string;
-  particular: string;
-  rate: number | string;
-  unit: string;
-  qty: number | string;
-  amount: number | string;
-}
 
   const [rows, setRows] = useState<QuotationRow[]>([
     { sn: '1', particular: '', rate: 0, unit: initialMode === 'LUMPSUM' ? 'Lumpsum' : '', qty: initialMode === 'LUMPSUM' ? 1 : 0, amount: 0 }
@@ -699,8 +739,8 @@ interface QuotationRow {
         const metaItem = savedMetaItems?.[idx];
         const restoredAmount = effectiveMode === 'PERCENTAGE'
           ? (embeddedAmount !== null && embeddedAmount !== ''
-              ? embeddedAmount
-              : (metaItem && metaItem.amount !== undefined ? metaItem.amount : item.amount))
+            ? embeddedAmount
+            : (metaItem && metaItem.amount !== undefined ? metaItem.amount : item.amount))
           : item.amount;
 
         return {
@@ -729,7 +769,6 @@ interface QuotationRow {
         }));
       }
 
-      // Determine quote mode based on saved mode, embedded tag, or item structure
       let resolvedMode: 'DETAIL' | 'LUMPSUM' | 'PERCENTAGE' = 'DETAIL';
       if (savedQuoteMode) {
         resolvedMode = savedQuoteMode;
@@ -805,6 +844,7 @@ interface QuotationRow {
   };
 
   const updateRow = (index: number, field: string, value: string | number) => {
+    setIsDirty(true);
     setRows(prevRows => {
       const newRows = [...prevRows];
       const updatedRow = { ...newRows[index], [field]: value };
@@ -813,7 +853,7 @@ interface QuotationRow {
       const q = parseFloat(String(field === 'qty' ? value : updatedRow.qty)) || 0;
 
       if (quoteMode === 'PERCENTAGE') {
-        // In percentage mode we keep the amount string as-is; no numeric calculation needed.
+        // String kept as-is
       } else if (quoteMode === 'LUMPSUM') {
         updatedRow.qty = 1;
         updatedRow.amount = r;
@@ -823,6 +863,68 @@ interface QuotationRow {
 
       newRows[index] = updatedRow;
       return newRows;
+    });
+  };
+
+  const handleAddPreset = (preset: typeof SERVICE_PRESETS[0]) => {
+    setIsDirty(true);
+    setRows(prev => [
+      ...prev,
+      {
+        sn: (prev.length + 1).toString(),
+        particular: preset.particular,
+        rate: preset.rate,
+        unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : preset.unit,
+        qty: quoteMode === 'LUMPSUM' ? 1 : preset.qty,
+        amount: quoteMode === 'LUMPSUM' ? preset.rate : preset.rate * preset.qty
+      }
+    ]);
+    setShowPresetPicker(false);
+    toast({
+      title: "Preset Added",
+      description: `Added "${preset.title}" to particulars.`,
+    });
+  };
+
+  const handleDuplicateRow = (index: number) => {
+    setIsDirty(true);
+    setRows(prev => {
+      const target = prev[index];
+      const cloned = { ...target, sn: `${prev.length + 1}` };
+      const next = [...prev];
+      next.splice(index + 1, 0, cloned);
+      return next;
+    });
+  };
+
+  const handleDeleteRow = (index: number) => {
+    setIsDirty(true);
+    if (rows.length === 1) {
+      setRows([{ sn: '1', particular: '', rate: 0, unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : '', qty: quoteMode === 'LUMPSUM' ? 1 : 0, amount: 0 }]);
+      return;
+    }
+    setRows(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleRenumberRows = () => {
+    setIsDirty(true);
+    setRows(prev => prev.map((row, idx) => ({ ...row, sn: (idx + 1).toString() })));
+    toast({
+      title: "Renumbered",
+      description: "Service particulars renumbered sequentially (1, 2, 3...).",
+    });
+  };
+
+  const handleMoveRow = (index: number, direction: 'up' | 'down') => {
+    if ((direction === 'up' && index === 0) || (direction === 'down' && index === rows.length - 1)) return;
+    setIsDirty(true);
+    setRows(prev => {
+      const next = [...prev];
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      const temp = next[index];
+      next[index] = next[targetIndex];
+      next[targetIndex] = temp;
+      return next;
     });
   };
 
@@ -847,15 +949,14 @@ interface QuotationRow {
   }, [rows]);
 
   const isSectorDisabled = useMemo(() => {
-    if (header.firm === 'URBANBUILD™') return false; // Enabled for main firm (Consultancy default)
-    if (header.firm === 'URBANBUILD™ Pvt. Ltd.' && header.subsidiary === 'Consultancy') return false; // Enabled for Consultancy subsidiary
-    return true; // Disabled otherwise
+    if (header.firm === 'URBANBUILD™') return false;
+    if (header.firm === 'URBANBUILD™ Pvt. Ltd.' && header.subsidiary === 'Consultancy') return false;
+    return true;
   }, [header.firm, header.subsidiary]);
 
   const handleGenerateAndSync = async (e?: React.MouseEvent) => {
     e?.preventDefault();
 
-    // Validation: division must be selected for consultancy, or fallback for other subsidiaries
     let effectiveDivisionId = header.division_id;
     if (!effectiveDivisionId && isSectorDisabled && divisions.length > 0) {
       const realDiv = divisions.find(d => d.id !== 'wre-sector-fallback');
@@ -893,7 +994,6 @@ interface QuotationRow {
     try {
       let currentQuoteId = id;
       const lineItems = rows.map(row => {
-        // Robust numeric parsing: prevent Postgres numeric conversion crash from strings like "-", "", etc.
         const parsedRate = typeof row.rate === 'number' ? row.rate : parseFloat(String(row.rate).replace(/[^0-9.-]/g, ''));
         const safeRate = !isNaN(parsedRate) && isFinite(parsedRate) ? parsedRate : 0;
 
@@ -934,7 +1034,6 @@ interface QuotationRow {
         ? 0
         : lineItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
 
-      // Build canonical UBQN and standardized Work UBQN
       const fullUBQN = buildCanonicalUbqn(header.ubqn, header.ubSection, header.docType) || (isEditMode && originalUbqn ? originalUbqn.trim() : header.ubqn.trim());
       const standardizedSector = !isSectorDisabled && header.ubSection
         ? (header.ubSection === 'Ar' ? 'Arch' : header.ubSection)
@@ -942,7 +1041,6 @@ interface QuotationRow {
       const rawCoreUbqn = parseEstablishedUbqn(header.ubqn).core || header.ubqn.trim();
       const standardizedWorkUbqn = standardizedSector ? `${standardizedSector}- ${rawCoreUbqn}` : rawCoreUbqn;
 
-      // Resolve division against the divisions table (gracefully handling WRE client-side fallback if needed)
       let resolvedDivisionId = effectiveDivisionId;
       if (effectiveDivisionId === 'wre-sector-fallback') {
         const { data: wreDivs } = await supabase
@@ -992,7 +1090,6 @@ interface QuotationRow {
 
       const quotationDateValue = header.date && header.date.trim() ? header.date.trim() : null;
 
-      // Resolve or create the linked Work record
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let existingWork: any = null;
 
@@ -1013,7 +1110,6 @@ interface QuotationRow {
         }
       }
 
-      // If no linked work yet, search by UBQN variants (canonical, standardized, or core)
       if (!existingWork) {
         const ubqnCandidates = Array.from(new Set([
           fullUBQN,
@@ -1034,7 +1130,6 @@ interface QuotationRow {
             existingWork = foundByUbqn[0];
             break;
           }
-          // Fallback if 'ubqn' column does not exist on works table (search qtn_no or sn_no instead)
           if (ubqnSearchErr && extractMissingColumnName(ubqnSearchErr) === 'ubqn') {
             const { data: foundByQtn } = await supabase
               .from('works')
@@ -1068,7 +1163,7 @@ interface QuotationRow {
 
         const fullWorkInsertPayload = {
           ubqn: standardizedWorkUbqn || fullUBQN,
-          work_name: header.subject?.trim() || 'Quotation Work',
+          work_name: rawItemsForMetadata[0]?.particular?.trim() || header.subject?.trim() || 'Quotation Work',
           client_name: reflectedClient,
           division_id: resolvedDivisionId,
           subcategory: header.ubSection === 'RnB' ? (header.subCategory as "Road" | "Bridge") : null,
@@ -1104,11 +1199,11 @@ interface QuotationRow {
           quote_terms_data: termsData,
         };
 
-        // Preserve work_name if the work is already Running/Completed, otherwise sync from subject if changed
-        const shouldUpdateWorkName = existingWork.status === 'Pipeline' && header.subject?.trim();
+        const primaryWorkName = rawItemsForMetadata[0]?.particular?.trim() || header.subject?.trim();
+        const shouldUpdateWorkName = existingWork.status === 'Pipeline' && primaryWorkName;
         const resolvedWorkName = shouldUpdateWorkName
-          ? header.subject.trim()
-          : (existingWork.work_name ?? existingWorkName ?? header.subject?.trim() ?? 'Quotation Work');
+          ? primaryWorkName
+          : (existingWork.work_name ?? existingWorkName ?? primaryWorkName ?? 'Quotation Work');
 
         const { error: updateWorkErr } = await adaptiveUpdateById('works', targetWorkId, {
           work_name: resolvedWorkName,
@@ -1125,7 +1220,6 @@ interface QuotationRow {
         }
       }
 
-      // Quotation payload
       const quotePayload = {
         work_id: targetWorkId,
         division_id: resolvedDivisionId,
@@ -1152,10 +1246,10 @@ interface QuotationRow {
         }
         currentQuoteId = id;
 
-        // Replace quotation line items
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { error: delItemsErr } = await supabase
-          .from('quotation_items' as any)
+        const supabaseAny = supabase as any;
+        const { error: delItemsErr } = await supabaseAny
+          .from('quotation_items')
           .delete()
           .eq('quotation_id', currentQuoteId);
 
@@ -1180,9 +1274,8 @@ interface QuotationRow {
           }, liveItemCols)
         );
         for (let attempt = 0; attempt < 8; attempt++) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const { error: insertItemsErr } = await supabase
-            .from('quotation_items' as any)
+          const { error: insertItemsErr } = await (supabase as any)
+            .from('quotation_items')
             .insert(itemsWithQuoteId);
 
           if (!insertItemsErr) break;
@@ -1207,7 +1300,6 @@ interface QuotationRow {
         }
       }
 
-      // Persist mode, displayTotal, items, notes, T&C, and header fallbacks in localStorage by quotation ID, work ID, and UBQN
       saveLocalQuoteMeta(
         [currentQuoteId, targetWorkId, fullUBQN, standardizedWorkUbqn, rawCoreUbqn],
         {
@@ -1238,7 +1330,6 @@ interface QuotationRow {
         description: `Successfully saved ${fullUBQN} and synced with Works Pipeline.`,
       });
 
-      // Notify Directors/Admins
       notifyDirectors({
         type: 'quotation_created',
         title: isEditMode ? 'Quotation Updated' : 'New Quotation Generated',
@@ -1249,7 +1340,6 @@ interface QuotationRow {
         metadata: { ubqn: fullUBQN, subject: header.subject, actor: actorName },
       });
 
-      // Navigate to the quotation view so the user can print or review directly
       navigate(`/quotations/view/${currentQuoteId}`, {
         state: {
           quoteMode,
@@ -1271,920 +1361,1551 @@ interface QuotationRow {
     }
   };
 
+  const isViewOnly = Boolean(id && !isEditMode);
+
   return (
-    <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-56px)] md:h-screen bg-slate-50 p-4 font-sans">
-      {(!id || isEditMode) && (
-        <div
-          className="w-full lg:w-1/3 shrink-0 bg-white p-5 rounded-lg shadow-sm border border-slate-200 overflow-y-auto"
-          onChange={() => setIsDirty(true)}
-        >
-          <div className="flex items-center justify-between mb-4">
-            <button onClick={() => navigate('/quotations')} className="flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-blue-600">
-              <ArrowLeft size={14} /> Back
-            </button>
-            <div className="text-sm font-bold text-slate-700 flex items-center gap-2">
-              <span className="bg-blue-600 text-white p-1 rounded">
-                {isEditMode ? <Save size={14} /> : <Plus size={14} />}
-              </span>
-              {isEditMode ? 'Edit Mode' : id ? 'Reprint Mode' : `New ${header.docType || 'Quotation'}`}
-            </div>
-          </div>
-
-          {isLoadingQuote ? (
-            <div className="flex flex-col items-center justify-center py-24 text-slate-400">
-              <Loader2 className="animate-spin mb-3 text-blue-600" size={32} />
-              <p className="text-xs font-semibold text-slate-600">Loading quotation details...</p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-5 mb-8">
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Firm</label>
-                  <select
-                    value={header.firm}
-                    onChange={e => {
-                      const nextFirm = e.target.value;
-                      const nextSub = nextFirm === 'URBANBUILD™' ? '' : header.subsidiary;
-                      const nextDisabled = nextFirm !== 'URBANBUILD™' && nextSub !== 'Consultancy';
-                      setHeader({
-                        ...header,
-                        firm: nextFirm,
-                        subsidiary: nextSub,
-                        ...(nextDisabled ? { ubSection: '', subCategory: '' } : {})
-                      });
-                    }}
-                    className="w-full border p-2.5 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50"
-                  >
-                    <option value="URBANBUILD™">URBANBUILD™</option>
-                    <option value="URBANBUILD™ Pvt. Ltd.">URBANBUILD™ Pvt. Ltd.</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Subsidiary</label>
-                  <select
-                    value={header.subsidiary}
-                    onChange={e => {
-                      const nextSub = e.target.value;
-                      const nextDisabled = header.firm !== 'URBANBUILD™' && nextSub !== 'Consultancy';
-                      setHeader({
-                        ...header,
-                        subsidiary: nextSub,
-                        ...(nextDisabled ? { ubSection: '', subCategory: '' } : {})
-                      });
-                    }}
-                    disabled={header.firm === 'URBANBUILD™'}
-                    className="w-full border p-2.5 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50 disabled:bg-slate-100 disabled:text-slate-400"
-                  >
-                    <option value="">Select Subsidiary</option>
-                    <option value="Consultancy">Consultancy</option>
-                    <option value="Quest">Quest</option>
-                    <option value="Laboratory">Laboratory</option>
-                    <option value="Realty">Realty</option>
-                    <option value="Infra">Infra</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">UB Sector</label>
-                  <select
-                    value={header.division_id}
-                    onChange={e => {
-                      const selected = divisions.find(d => d.id === e.target.value);
-                      setHeader({
-                        ...header,
-                        division_id: e.target.value,
-                        ubSection: selected?.code || '',
-                        subCategory: ''
-                      });
-                    }}
-                    disabled={isSectorDisabled}
-                    className="w-full border p-2.5 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50 disabled:bg-slate-100 disabled:text-slate-400"
-                  >
-                    <option value="">Select UB Sector</option>
-                    {divisions.map((d) => (
-                      <option key={d.id} value={d.id}>{d.name} ({d.code === 'Ar' ? 'Arch' : d.code})</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Doc Type</label>
-                  <select
-                    value={header.docType}
-                    onChange={e => setHeader({ ...header, docType: e.target.value })}
-                    className="w-full border p-2.5 rounded-lg text-xs font-bold text-blue-600 focus:ring-1 focus:ring-blue-500 outline-none bg-blue-50/30"
-                  >
-                    <option value="Quotation">Quotation (Q)</option>
-                    <option value="Tender">Tender (T)</option>
-                    <option value="HR">HR (H)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">UBQN No</label>
-                  <input type="text" value={header.ubqn} onChange={e => setHeader({ ...header, ubqn: e.target.value })} className="w-full border p-2.5 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50" />
-                </div>
-              </div>
-            </div>
-
-            {header.ubSection === 'RnB' && (
-              <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                <label className="block text-[10px] font-black text-blue-700 uppercase tracking-widest mb-3">
-                  RnB Sub-Type Selection <span className="text-red-500">*</span>
-                </label>
-                <div className="flex gap-3">
-                  <button type="button" onClick={() => setHeader({ ...header, subCategory: 'Road' })}
-                    className={`flex-1 py-2.5 text-xs font-bold rounded-lg border transition-all ${header.subCategory === 'Road' ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-blue-600 border-blue-200 hover:bg-blue-100'}`}>ROAD</button>
-                  <button type="button" onClick={() => setHeader({ ...header, subCategory: 'Bridge' })}
-                    className={`flex-1 py-2.5 text-xs font-bold rounded-lg border transition-all ${header.subCategory === 'Bridge' ? 'bg-cyan-600 text-white border-cyan-600 shadow-md' : 'bg-white text-cyan-600 border-cyan-200 hover:bg-cyan-100'}`}>BRIDGE</button>
-                </div>
-              </div>
-            )}
-
-            <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-[10px] font-bold text-slate-500 uppercase">Date</label>
-                <button
-                  type="button"
-                  onClick={() => setHeader(prev => ({ ...prev, date: new Date().toISOString().split('T')[0] }))}
-                  className="text-[9px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5"
-                  title="Set today's date"
-                >
-                  <Calendar size={10} /> Today
-                </button>
-              </div>
-              <input type="date" value={header.date} onChange={e => setHeader({ ...header, date: e.target.value })} className="w-full border p-2.5 rounded-lg text-xs focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50" />
-            </div>
-
-            <div className="border-t border-slate-200 pt-5 space-y-4">
-              <p className="text-xs font-bold text-blue-600 uppercase tracking-wider mb-2">Recipient Details</p>
-
-              {/* Recipient Title */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Recipient Title</label>
-                <div className="flex gap-2">
-                  <select
-                    value={RECIPIENT_TITLE_OPTIONS.includes(header.client) ? header.client : (header.client ? '__OTHER__' : '')}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (val === '__OTHER__') {
-                        // Keep current or clear to allow typing custom title
-                        if (RECIPIENT_TITLE_OPTIONS.includes(header.client)) {
-                          setHeader({ ...header, client: '' });
-                        }
-                      } else {
-                        setHeader({ ...header, client: val });
-                      }
-                    }}
-                    className="flex-1 border p-2.5 rounded-lg text-xs font-medium outline-none bg-slate-50/50 focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                  >
-                    <option value="">-- Select Title --</option>
-                    {RECIPIENT_TITLE_OPTIONS.map(opt => (
-                      <option key={opt} value={opt}>{opt} ({getShorthand(opt)})</option>
-                    ))}
-                    <option value="__OTHER__">Other / Custom Title</option>
-                  </select>
-                  {getShorthand(header.client) && (
-                    <span className="shrink-0 self-center bg-amber-100 text-amber-700 border border-amber-200 text-[9px] font-black px-2 py-1 rounded uppercase tracking-wider">
-                      {getShorthand(header.client)}
-                    </span>
-                  )}
-                </div>
-                {(!RECIPIENT_TITLE_OPTIONS.includes(header.client) || header.client === '') && (
-                  <input
-                    type="text"
-                    placeholder="Enter Custom Recipient Title (e.g. Chief Executive Officer)"
-                    value={header.client}
-                    onChange={e => setHeader({ ...header, client: e.target.value })}
-                    className="w-full mt-2 border p-2 rounded-lg text-xs outline-none bg-white focus:ring-1 focus:ring-blue-500"
-                  />
-                )}
-              </div>
-
-              {/* Division Name */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Division Name</label>
-                <div className="flex gap-2">
-                  <select
-                    value={RECIPIENT_DIVISION_OPTIONS.includes(header.division_display) ? header.division_display : (header.division_display ? '__OTHER__' : '')}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (val === '__OTHER__') {
-                        if (RECIPIENT_DIVISION_OPTIONS.includes(header.division_display)) {
-                          setHeader({ ...header, division_display: '' });
-                        }
-                      } else {
-                        setHeader({ ...header, division_display: val });
-                      }
-                    }}
-                    className="flex-1 border p-2.5 rounded-lg text-xs font-medium outline-none bg-slate-50/50 focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                  >
-                    <option value="">-- Select Division --</option>
-                    {RECIPIENT_DIVISION_OPTIONS.map(opt => (
-                      <option key={opt} value={opt}>{opt} ({getShorthand(opt)})</option>
-                    ))}
-                    <option value="__OTHER__">Other / Custom Division</option>
-                  </select>
-                  {getShorthand(header.division_display) && (
-                    <span className="shrink-0 self-center bg-blue-100 text-blue-700 border border-blue-200 text-[9px] font-black px-2 py-1 rounded uppercase tracking-wider">
-                      {getShorthand(header.division_display)}
-                    </span>
-                  )}
-                </div>
-                {(!RECIPIENT_DIVISION_OPTIONS.includes(header.division_display) || header.division_display === '') && (
-                  <input
-                    type="text"
-                    placeholder="Enter Custom Division Name (e.g. Special Project Division)"
-                    value={header.division_display}
-                    onChange={e => setHeader({ ...header, division_display: e.target.value })}
-                    className="w-full mt-2 border p-2 rounded-lg text-xs outline-none bg-white focus:ring-1 focus:ring-blue-500"
-                  />
-                )}
-              </div>
-
-              {/* Department */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Department</label>
-                <div className="flex gap-2">
-                  <select
-                    value={RECIPIENT_DEPARTMENT_OPTIONS.includes(header.department) ? header.department : (header.department ? '__OTHER__' : '')}
-                    onChange={e => {
-                      const val = e.target.value;
-                      if (val === '__OTHER__') {
-                        if (RECIPIENT_DEPARTMENT_OPTIONS.includes(header.department)) {
-                          setHeader({ ...header, department: '' });
-                        }
-                      } else {
-                        setHeader({ ...header, department: val });
-                      }
-                    }}
-                    className="flex-1 border p-2.5 rounded-lg text-xs font-medium outline-none bg-slate-50/50 focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                  >
-                    <option value="">-- Select Department --</option>
-                    {RECIPIENT_DEPARTMENT_OPTIONS.map(opt => (
-                      <option key={opt} value={opt}>{opt} ({getShorthand(opt)})</option>
-                    ))}
-                    <option value="__OTHER__">Other / Custom Department</option>
-                  </select>
-                  {getShorthand(header.department) && (
-                    <span className="shrink-0 self-center bg-emerald-100 text-emerald-700 border border-emerald-200 text-[9px] font-black px-2 py-1 rounded uppercase tracking-wider">
-                      {getShorthand(header.department)}
-                    </span>
-                  )}
-                </div>
-                {(!RECIPIENT_DEPARTMENT_OPTIONS.includes(header.department) || header.department === '') && (
-                  <input
-                    type="text"
-                    placeholder="Enter Custom Department (e.g. Irrigation & Flood Control)"
-                    value={header.department}
-                    onChange={e => setHeader({ ...header, department: e.target.value })}
-                    className="w-full mt-2 border p-2 rounded-lg text-xs outline-none bg-white focus:ring-1 focus:ring-blue-500"
-                  />
-                )}
-              </div>
-
-              {/* Manual Address */}
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">Address / Location (Manual)</label>
-                <input
-                  type="text"
-                  placeholder="Enter Address / Location manually (e.g. Lansdowne)"
-                  value={header.address}
-                  onChange={e => setHeader({ ...header, address: e.target.value })}
-                  className="w-full border p-2.5 rounded-lg text-xs outline-none bg-slate-50/50 focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              {(header.client || header.division_display || header.department || header.address) && (
-                <div className="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg">
-                  <span className="text-[9px] font-bold text-slate-400 uppercase shrink-0">Client Name →</span>
-                  <span className="text-[10px] font-bold text-slate-700 truncate">
-                    {[getShorthand(header.client), getShorthand(header.division_display), getShorthand(header.department), header.address].filter(Boolean).join(' ')}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="border-t border-slate-200 pt-5">
-              <label className="block text-[10px] font-bold text-slate-500 uppercase mb-2">Subject</label>
-              <input type="text" value={header.subject} onChange={e => setHeader({ ...header, subject: e.target.value })} className="w-full border p-2.5 rounded-lg text-xs outline-none bg-slate-50/50 focus:ring-1 focus:ring-blue-500" />
-            </div>
-
-            <div className="border-t border-slate-200 pt-6 mb-6 space-y-5">
-              <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between p-3 bg-blue-50/50 rounded-xl border border-blue-100 gap-3">
-                <div className="shrink-0">
-                  <p className="text-xs font-bold text-blue-900 uppercase tracking-wider">Quotation Mode</p>
-                  <p className="text-[10px] text-blue-700 italic font-medium mt-0.5">Select calculation type</p>
-                </div>
-                <div className="flex bg-white p-1 rounded-lg shadow-sm border border-slate-200 w-full xl:w-auto overflow-x-auto hide-scrollbar">
-                  <button
-                    type="button"
-                    onClick={() => handleQuoteModeChange('DETAIL')}
-                    className={`px-4 py-1.5 text-[10px] font-black rounded-md transition-all ${quoteMode === 'DETAIL' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-blue-600'}`}
-                  >
-                    DETAIL
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuoteModeChange('LUMPSUM')}
-                    className={`px-4 py-1.5 text-[10px] font-black rounded-md transition-all ${quoteMode === 'LUMPSUM' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-blue-600'}`}
-                  >
-                    LUMPSUM
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuoteModeChange('PERCENTAGE')}
-                    className={`px-4 py-1.5 text-[10px] font-black rounded-md transition-all ${quoteMode === 'PERCENTAGE' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-blue-600'}`}
-                  >
-                    PERCENTAGE
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 gap-3">
-                <div>
-                  <p className="text-xs font-bold text-slate-900 uppercase tracking-wider">T&C Page</p>
-                  <p className="text-[10px] text-slate-700 italic font-medium mt-0.5">Add payment & bank details</p>
-                </div>
-                <button
-                  onClick={() => setShowTerms(!showTerms)}
-                  className={`flex h-7 w-14 items-center rounded-full px-1 transition-colors ${showTerms ? 'bg-blue-600' : 'bg-slate-300'}`}
-                >
-                  <div className={`h-5 w-5 transform rounded-full bg-white transition-transform ${showTerms ? 'translate-x-7' : 'translate-x-0'}`} />
-                </button>
-              </div>
-
-              {showTerms && (
-                <div className="mt-4 p-4 bg-blue-50/30 border border-blue-100 rounded-xl space-y-3">
-                  <p className="text-xs font-black text-blue-800 uppercase tracking-widest mb-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                    Payment Stages <span className="text-[9px] font-normal text-slate-500 bg-white px-2 py-0.5 rounded border">(Editable)</span>
-                  </p>
-                  {termsData.stages.map((stage, i) => (
-                    <div key={i} className="flex gap-3 items-start group">
-                      <input
-                        type="text"
-                        value={stage.percentage}
-                        onChange={e => {
-                          const newStages = [...termsData.stages];
-                          newStages[i].percentage = e.target.value;
-                          setTermsData({ ...termsData, stages: newStages });
-                        }}
-                        className="w-16 border p-2 rounded-lg text-xs font-bold text-center bg-white focus:ring-1 focus:ring-blue-500"
-                      />
-                      <textarea
-                        value={stage.label}
-                        onChange={e => {
-                          const newStages = [...termsData.stages];
-                          newStages[i].label = e.target.value;
-                          setTermsData({ ...termsData, stages: newStages });
-                        }}
-                        className="flex-1 border p-2 rounded-lg text-xs bg-white resize-none h-10 leading-tight focus:ring-1 focus:ring-blue-500"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-4 p-4 bg-yellow-50/30 border border-yellow-100 rounded-xl space-y-3">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                  <p className="text-xs font-black text-yellow-800 uppercase tracking-widest mb-1 flex items-center gap-2">
-                    Notes <span className="text-[9px] font-normal text-slate-500 bg-white px-2 py-0.5 rounded border">(Editable)</span>
-                  </p>
-                  <button type="button" onClick={() => setNotes([...notes, ''])} className="text-[10px] font-bold flex items-center gap-1 text-yellow-700 bg-yellow-100 px-2 py-1 rounded hover:bg-yellow-200 transition-colors">
-                    <Plus size={12} /> Add Note
-                  </button>
-                </div>
-                {notes.map((note, i) => (
-                  <div key={i} className="flex gap-2 items-start group">
-                    <span className="text-xs font-bold text-slate-400 mt-2">{i + 1}.</span>
-                    <textarea
-                      value={note}
-                      onChange={e => {
-                        const newNotes = [...notes];
-                        newNotes[i] = e.target.value;
-                        setNotes(newNotes);
-                      }}
-                      className="flex-1 border p-2 rounded-lg text-xs bg-white resize-none h-10 leading-tight focus:ring-1 focus:ring-yellow-500"
-                    />
-                    <button type="button" onClick={() => setNotes(notes.filter((_, idx) => idx !== i))} className="mt-1 p-1.5 text-slate-400 hover:text-red-500 rounded bg-white border border-slate-200 hover:border-red-200 transition-colors">
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="border-t border-slate-200 pt-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="font-bold text-sm text-slate-800 uppercase tracking-wider">Service Particulars</h3>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRows([...rows, {
-                    sn: (rows.length + 1).toString(),
-                    particular: '',
-                    rate: 0,
-                    unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : '',
-                    qty: quoteMode === 'LUMPSUM' ? 1 : 0,
-                    amount: 0
-                  }])}
-                  className="text-[11px] font-bold flex items-center gap-1.5 text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg hover:bg-blue-100 transition-colors"
-                >
-                  <Plus size={14} /> Add Row
-                </button>
-              </div>
-            </div>
-            <div className="space-y-4">
-              {rows.map((row, index) => (
-                <div key={index} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 relative group shadow-sm hover:border-blue-200 transition-all">
-                  <button onClick={() => setRows(rows.filter((_, i) => i !== index))} className="absolute -top-2 -right-2 text-white bg-slate-300 hover:bg-red-500 p-1.5 rounded-full shadow-sm transition-colors"><Trash2 size={12} /></button>
-                  <div className="flex gap-3 mb-3">
-                    <input placeholder="SN" value={row.sn} onChange={e => updateRow(index, 'sn', e.target.value)} className="w-14 border p-2 rounded-lg text-xs text-center font-medium bg-white focus:ring-1 focus:ring-blue-500" />
-                    <textarea placeholder="Description" value={row.particular} onChange={e => updateRow(index, 'particular', e.target.value)} className="flex-1 border p-2 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500" rows={2} />
-                  </div>
-                  <div className={`grid ${quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-2 sm:grid-cols-4'} gap-3`}>
-                    {quoteMode !== 'PERCENTAGE' && (
-                      <input type="number" placeholder={quoteMode === 'LUMPSUM' ? "Amount" : "Rate"} value={row.rate || ''} onChange={e => updateRow(index, 'rate', e.target.value)} className="border p-2 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500" />
-                    )}
-                    <input placeholder="Unit" value={row.unit} onChange={e => updateRow(index, 'unit', e.target.value)} className="border p-2 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500" />
-
-                    {quoteMode === 'PERCENTAGE' && (
-                      <input type="text" placeholder="Amount (Alphanumeric)" value={row.amount || ''} onChange={e => updateRow(index, 'amount', e.target.value)} className="border p-2 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500" />
-                    )}
-
-                    {quoteMode === 'DETAIL' && (
-                      <>
-                        <input type="number" placeholder="Qty" value={row.qty || ''} onChange={e => updateRow(index, 'qty', e.target.value)} className="border p-2 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-500" />
-                        <div className="bg-white border p-2 rounded-lg text-sm font-black text-blue-700 text-right flex items-center justify-end px-3">₹{Number(row.amount || 0).toLocaleString('en-IN')}</div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Financial Summary */}
-          <div className="mt-8 p-4 bg-slate-900 rounded-xl shadow-lg border border-slate-800 space-y-3">
-            {quoteMode !== 'PERCENTAGE' ? (
-              <>
-                <div className="flex justify-between items-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                  <span>Base Amount</span>
-                  <span>₹{numericTotal.toLocaleString('en-IN')}</span>
-                </div>
-                <div className="flex justify-between items-center text-[10px] font-bold text-blue-400 uppercase tracking-widest">
-                  <span>GST (18%)</span>
-                  <span>+ ₹{(numericTotal * 0.18).toLocaleString('en-IN')}</span>
-                </div>
-                <div className="h-px bg-slate-800 my-1" />
-                <div className="flex justify-between items-center text-sm font-black text-white">
-                  <span className="uppercase tracking-tight">Total (In Flow)</span>
-                  <span className="text-xl">₹{(numericTotal * 1.18).toLocaleString('en-IN', { maximumFractionDigits: 0 })}</span>
-                </div>
-                <p className="text-[9px] text-slate-500 italic mt-2 leading-tight">
-                  Note: This total (+18%) will be recorded in the Registry, Works Pipeline, and Financial Dashboards. The PDF for clients will remain without GST.
-                </p>
-              </>
-            ) : (
-              <div className="flex justify-between items-center text-sm font-black text-white">
-                <span className="uppercase tracking-tight">Total (In Flow)</span>
-                <span className="text-xl">{displayTotal}</span>
-              </div>
-            )}
-          </div>
-
+    <div className="flex flex-col h-[calc(100vh-56px)] md:h-screen bg-slate-100 font-sans overflow-hidden">
+      {/* TOP APP HEADER */}
+      <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0 shadow-sm z-20">
+        <div className="flex items-center gap-3">
           <button
-            onClick={handleGenerateAndSync}
-            disabled={isSaving || isLoadingQuote}
-            className="w-full mt-6 bg-blue-800 text-white py-3 rounded-lg flex justify-center items-center gap-2 hover:bg-blue-900 font-bold text-sm shadow-md transition-all disabled:opacity-60"
+            onClick={() => navigate('/quotations')}
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-blue-600 bg-slate-50 hover:bg-blue-50 px-3 py-1.5 rounded-lg border border-slate-200 transition-colors"
           >
-            {isSaving ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-            {isEditMode ? "Update Quotation" : "Generate Quotation"}
+            <ArrowLeft size={14} /> Back
           </button>
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="flex-1 bg-gray-200 rounded-lg border border-gray-300 flex flex-col items-center overflow-auto p-4 sm:p-6 gap-4 min-w-0">
-        {(id && !isEditMode) && (
-          <div className="flex flex-col sm:flex-row gap-4 w-full justify-between items-start sm:items-center bg-white p-4 rounded-lg shadow-sm border border-slate-200 shrink-0 print:hidden sticky top-0 z-10">
-            <div>
-              <h2 className="text-lg font-black text-slate-800 flex items-center gap-2"><Printer className="text-blue-600" /> Reprint Mode</h2>
-              <p className="text-xs font-medium text-slate-500">Preview and print existing quotations directly.</p>
-            </div>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-              <button onClick={() => navigate('/quotations')} className="flex justify-center items-center gap-2 px-5 py-2 bg-slate-100 text-slate-700 font-bold text-sm rounded shadow-sm border border-slate-300 hover:bg-slate-200 transition-colors w-full sm:w-auto">
-                <ArrowLeft size={16} /> Back
-              </button>
-              <button
-                onClick={() => navigate(`/quotations/edit/${id}`, { state: { quoteMode, notes, showTerms, termsData } })}
-                disabled={isLoadingQuote}
-                className="flex justify-center items-center gap-2 px-5 py-2 bg-amber-50 text-amber-700 font-bold text-sm rounded shadow-sm border border-amber-200 hover:bg-amber-100 transition-colors w-full sm:w-auto disabled:opacity-50"
-              >
-                <Edit3 size={16} /> Edit
-              </button>
-              <button
-                onClick={handlePrintAndReload}
-                disabled={isLoadingQuote}
-                className="flex justify-center items-center gap-2 px-6 py-2 bg-blue-700 text-white font-bold text-sm rounded shadow-md hover:bg-blue-800 transition-colors w-full sm:w-auto disabled:opacity-50"
-              >
-                {isLoadingQuote ? <Loader2 className="animate-spin" size={16} /> : <Printer size={16} />} Print PDF
-              </button>
-            </div>
+          <div className="h-4 w-px bg-slate-200" />
+          <div className="flex items-center gap-2">
+            <span className={cn(
+              "px-2.5 py-1 text-[11px] font-black rounded-md tracking-wider uppercase flex items-center gap-1.5 shadow-xs",
+              isViewOnly ? "bg-purple-100 text-purple-700 border border-purple-200" :
+                isEditMode ? "bg-amber-100 text-amber-800 border border-amber-200" :
+                  "bg-blue-100 text-blue-800 border border-blue-200"
+            )}>
+              {isViewOnly ? <Printer size={12} /> : isEditMode ? <Edit3 size={12} /> : <Plus size={12} />}
+              {isViewOnly ? 'Reprint / Preview' : isEditMode ? 'Edit Quotation' : `New ${header.docType || 'Quotation'}`}
+            </span>
+            <span className="font-mono text-xs font-bold text-slate-800 hidden sm:inline-block">
+              {header.ubqn ? buildCanonicalUbqn(header.ubqn, header.ubSection, header.docType) : 'Draft'}
+            </span>
           </div>
+        </div>
+
+        {/* Center / Action Buttons */}
+        <div className="flex items-center gap-2">
+          {/* Mobile View Toggle */}
+          {!isViewOnly && (
+            <div className="flex lg:hidden bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setMobileView('editor')}
+                className={cn(
+                  "px-3 py-1 rounded-md transition-all flex items-center gap-1",
+                  mobileView === 'editor' ? "bg-white text-blue-700 shadow-xs font-bold" : "text-slate-600"
+                )}
+              >
+                <Edit3 size={13} /> Editor
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileView('preview')}
+                className={cn(
+                  "px-3 py-1 rounded-md transition-all flex items-center gap-1",
+                  mobileView === 'preview' ? "bg-white text-blue-700 shadow-xs font-bold" : "text-slate-600"
+                )}
+              >
+                <Eye size={13} /> Preview
+                <span className="bg-blue-100 text-blue-700 px-1 py-0.2 rounded-full text-[10px] font-black">
+                  {rows.length}
+                </span>
+              </button>
+            </div>
+          )}
+
+          {/* Desktop Focus Mode Toggle */}
+          {!isViewOnly && (
+            <button
+              type="button"
+              onClick={() => setIsFocusPreview(!isFocusPreview)}
+              className="hidden lg:flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors"
+              title={isFocusPreview ? "Show Form Editor" : "Expand Document Preview"}
+            >
+              {isFocusPreview ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              <span>{isFocusPreview ? 'Split View' : 'Focus Preview'}</span>
+            </button>
+          )}
+
+          {/* Quick Print Button */}
+          <button
+            type="button"
+            onClick={isViewOnly ? handlePrintAndReload : () => handlePrint()}
+            disabled={isLoadingQuote}
+            className="flex items-center gap-1.5 text-xs font-bold bg-blue-700 hover:bg-blue-800 text-white px-3.5 py-1.5 rounded-lg shadow-xs transition-colors"
+          >
+            {isLoadingQuote ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
+            <span>Print PDF</span>
+          </button>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT AREA */}
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* LEFT PANE: FORM BUILDER */}
+        {(!id || isEditMode) && (
+          <aside className={cn(
+            "bg-white border-r border-slate-200 flex flex-col z-10 transition-all duration-200 shrink-0",
+            // Desktop width
+            isFocusPreview ? "hidden" : "w-full lg:w-[480px] xl:w-[540px]",
+            // Mobile toggle
+            mobileView === 'editor' ? "flex" : "hidden lg:flex"
+          )}>
+            {/* TABS NAVIGATION */}
+            <div className="p-3 border-b border-slate-200 bg-slate-50/80 shrink-0">
+              <div className="grid grid-cols-4 gap-1.5 bg-slate-200/80 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('doc')}
+                  className={cn(
+                    "flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-bold transition-all gap-0.5",
+                    activeTab === 'doc'
+                      ? "bg-white text-blue-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <Building2 size={14} />
+                  <span className="text-[10px] tracking-tight">1. Firm</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('client')}
+                  className={cn(
+                    "flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-bold transition-all gap-0.5",
+                    activeTab === 'client'
+                      ? "bg-white text-blue-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <UserCheck size={14} />
+                  <span className="text-[10px] tracking-tight">2. Client</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('items')}
+                  className={cn(
+                    "flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-bold transition-all gap-0.5 relative",
+                    activeTab === 'items'
+                      ? "bg-white text-blue-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <Layers size={14} />
+                  <span className="text-[10px] tracking-tight">3. Items</span>
+                  <span className="absolute -top-1 -right-1 bg-blue-600 text-white rounded-full text-[9px] w-4 h-4 flex items-center justify-center font-bold">
+                    {rows.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('terms')}
+                  className={cn(
+                    "flex flex-col items-center justify-center py-2 px-1 rounded-lg text-xs font-bold transition-all gap-0.5",
+                    activeTab === 'terms'
+                      ? "bg-white text-blue-700 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <FileText size={14} />
+                  <span className="text-[10px] tracking-tight">4. Terms</span>
+                </button>
+              </div>
+            </div>
+
+            {/* TAB CONTENT (SCROLLABLE) */}
+            <div onScroll={handleFormScroll} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+              {isLoadingQuote ? (
+                <div className="flex flex-col items-center justify-center py-24 text-slate-400">
+                  <Loader2 className="animate-spin mb-3 text-blue-600" size={32} />
+                  <p className="text-xs font-semibold text-slate-600">Loading quotation details...</p>
+                </div>
+              ) : (
+                <>
+                  {/* TAB 1: FIRM & DOCUMENT */}
+                  <div id="section-doc" className="space-y-4 scroll-mt-4">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1.5">
+                          Company / Issuing Firm <span className="text-red-500">*</span>
+                        </label>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeader({
+                                ...header,
+                                firm: 'URBANBUILD™',
+                                subsidiary: ''
+                              });
+                              setIsDirty(true);
+                            }}
+                            className={cn(
+                              "p-3 rounded-xl border text-left transition-all",
+                              header.firm === 'URBANBUILD™'
+                                ? "bg-blue-50/70 border-blue-500 ring-2 ring-blue-500/20"
+                                : "bg-white border-slate-200 hover:bg-slate-50"
+                            )}
+                          >
+                            <p className="font-bold text-xs text-blue-900">URBANBUILD™</p>
+                            <p className="text-[10px] text-slate-500 mt-0.5">Proprietorship • GSTIN: 05BSSPT...</p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeader({
+                                ...header,
+                                firm: 'URBANBUILD™ Pvt. Ltd.',
+                                subsidiary: 'Consultancy'
+                              });
+                              setIsDirty(true);
+                            }}
+                            className={cn(
+                              "p-3 rounded-xl border text-left transition-all",
+                              header.firm === 'URBANBUILD™ Pvt. Ltd.'
+                                ? "bg-blue-50/70 border-blue-500 ring-2 ring-blue-500/20"
+                                : "bg-white border-slate-200 hover:bg-slate-50"
+                            )}
+                          >
+                            <p className="font-bold text-xs text-blue-900">URBANBUILD™ Pvt. Ltd.</p>
+                            <p className="text-[10px] text-slate-500 mt-0.5">Private Limited • GSTIN: 05AADCU...</p>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Subsidiary & Sector */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                            Subsidiary
+                          </label>
+                          <select
+                            value={header.subsidiary}
+                            onChange={e => {
+                              const nextSub = e.target.value;
+                              const nextDisabled = header.firm !== 'URBANBUILD™' && nextSub !== 'Consultancy';
+                              setHeader({
+                                ...header,
+                                subsidiary: nextSub,
+                                ...(nextDisabled ? { ubSection: '', subCategory: '' } : {})
+                              });
+                              setIsDirty(true);
+                            }}
+                            disabled={header.firm === 'URBANBUILD™'}
+                            className="w-full border border-slate-200 p-2.5 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400 font-medium"
+                          >
+                            <option value="">Default (Consultancy)</option>
+                            <option value="Consultancy">Consultancy</option>
+                            <option value="Quest">Quest</option>
+                            <option value="Laboratory">Laboratory</option>
+                            <option value="Realty">Realty</option>
+                            <option value="Infra">Infra</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                            UB Sector <span className="text-red-500">*</span>
+                          </label>
+                          <select
+                            value={header.division_id}
+                            onChange={e => {
+                              const selected = divisions.find(d => d.id === e.target.value);
+                              setHeader({
+                                ...header,
+                                division_id: e.target.value,
+                                ubSection: selected?.code || '',
+                                subCategory: ''
+                              });
+                              setIsDirty(true);
+                            }}
+                            disabled={isSectorDisabled}
+                            className="w-full border border-slate-200 p-2.5 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400 font-medium"
+                          >
+                            <option value="">Select UB Sector</option>
+                            {divisions.map((d) => (
+                              <option key={d.id} value={d.id}>{d.name} ({d.code === 'Ar' ? 'Arch' : d.code})</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* RnB Subcategory */}
+                      {header.ubSection === 'RnB' && (
+                        <div className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl">
+                          <label className="block text-[10px] font-black text-blue-800 uppercase tracking-widest mb-2">
+                            RnB Sub-Type Selection <span className="text-red-500">*</span>
+                          </label>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeader({ ...header, subCategory: 'Road' });
+                                setIsDirty(true);
+                              }}
+                              className={cn(
+                                "flex-1 py-2 text-xs font-bold rounded-lg border transition-all",
+                                header.subCategory === 'Road'
+                                  ? "bg-blue-600 text-white border-blue-600 shadow-sm"
+                                  : "bg-white text-blue-700 border-blue-200 hover:bg-blue-100/50"
+                              )}
+                            >
+                              ROAD
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHeader({ ...header, subCategory: 'Bridge' });
+                                setIsDirty(true);
+                              }}
+                              className={cn(
+                                "flex-1 py-2 text-xs font-bold rounded-lg border transition-all",
+                                header.subCategory === 'Bridge'
+                                  ? "bg-cyan-600 text-white border-cyan-600 shadow-sm"
+                                  : "bg-white text-cyan-700 border-cyan-200 hover:bg-cyan-100/50"
+                              )}
+                            >
+                              BRIDGE
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Document Type & UBQN */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                            Document Type
+                          </label>
+                          <select
+                            value={header.docType}
+                            onChange={e => {
+                              setHeader({ ...header, docType: e.target.value });
+                              setIsDirty(true);
+                            }}
+                            className="w-full border border-blue-200 p-2.5 rounded-lg text-xs font-bold text-blue-700 focus:ring-2 focus:ring-blue-500 outline-none bg-blue-50/50"
+                          >
+                            <option value="Quotation">Quotation (Q)</option>
+                            <option value="Tender">Tender (T)</option>
+                            <option value="HR">HR (H)</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1 flex items-center justify-between">
+                            <span>UBQN <span className="text-red-500">*</span></span>
+                            {header.ubqn && (
+                              <span className="font-mono text-[10px] text-blue-600 font-bold lowercase">
+                                preview: {buildCanonicalUbqn(header.ubqn, header.ubSection, header.docType)}
+                              </span>
+                            )}
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. 101, 102/24"
+                            value={header.ubqn}
+                            onChange={e => {
+                              setHeader({ ...header, ubqn: e.target.value });
+                              setIsDirty(true);
+                            }}
+                            className="w-full border border-slate-200 p-2.5 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-slate-50"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Quotation Date */}
+                      <div>
+                        <div className="flex justify-between items-center mb-1">
+                          <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            Quotation Date
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHeader(prev => ({ ...prev, date: new Date().toISOString().split('T')[0] }));
+                              setIsDirty(true);
+                            }}
+                            className="text-[10px] font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 bg-blue-50 px-2 py-0.5 rounded"
+                          >
+                            <Calendar size={11} /> Today
+                          </button>
+                        </div>
+                        <input
+                          type="date"
+                          value={header.date}
+                          onChange={e => {
+                            setHeader({ ...header, date: e.target.value });
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none bg-slate-50"
+                        />
+                      </div>
+                    </div>
+
+                  {/* TAB 2: CLIENT & RECIPIENT */}
+                  <div id="section-client" className="space-y-4 pt-6 border-t-2 border-slate-400 scroll-mt-4">
+                      {/* Live Client Preview Pill */}
+                      {(header.client || header.division_display || header.department || header.address) && (
+                        <div className="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl">
+                          <span className="text-[9px] font-black text-blue-600 uppercase tracking-wider block mb-1">
+                            Addressing To (Live Preview)
+                          </span>
+                          <p className="text-xs font-bold text-slate-800">
+                            {[header.client, header.division_display, header.department, header.address].filter(Boolean).join(", ")}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Recipient Title */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            Recipient Title
+                          </label>
+                          {getShorthand(header.client) && (
+                            <span className="bg-amber-100 text-amber-800 border border-amber-200 text-[9px] font-black px-1.5 py-0.5 rounded">
+                              {getShorthand(header.client)}
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          value={RECIPIENT_TITLE_OPTIONS.includes(header.client) ? header.client : (header.client ? '__OTHER__' : '')}
+                          onChange={e => {
+                            const val = e.target.value;
+                            if (val === '__OTHER__') {
+                              if (RECIPIENT_TITLE_OPTIONS.includes(header.client)) {
+                                setHeader({ ...header, client: '' });
+                              }
+                            } else {
+                              setHeader({ ...header, client: val });
+                            }
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs font-medium outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">-- Select Title --</option>
+                          {RECIPIENT_TITLE_OPTIONS.map(opt => (
+                            <option key={opt} value={opt}>{opt} ({getShorthand(opt)})</option>
+                          ))}
+                          <option value="__OTHER__">Other / Custom Title</option>
+                        </select>
+                        {(!RECIPIENT_TITLE_OPTIONS.includes(header.client) || header.client === '') && (
+                          <input
+                            type="text"
+                            placeholder="Enter Custom Recipient Title"
+                            value={header.client}
+                            onChange={e => {
+                              setHeader({ ...header, client: e.target.value });
+                              setIsDirty(true);
+                            }}
+                            className="w-full mt-2 border border-slate-200 p-2 rounded-lg text-xs outline-none bg-white focus:ring-2 focus:ring-blue-500"
+                          />
+                        )}
+                      </div>
+
+                      {/* Division Name */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            Division Name
+                          </label>
+                          {getShorthand(header.division_display) && (
+                            <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[9px] font-black px-1.5 py-0.5 rounded">
+                              {getShorthand(header.division_display)}
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          value={RECIPIENT_DIVISION_OPTIONS.includes(header.division_display) ? header.division_display : (header.division_display ? '__OTHER__' : '')}
+                          onChange={e => {
+                            const val = e.target.value;
+                            if (val === '__OTHER__') {
+                              if (RECIPIENT_DIVISION_OPTIONS.includes(header.division_display)) {
+                                setHeader({ ...header, division_display: '' });
+                              }
+                            } else {
+                              setHeader({ ...header, division_display: val });
+                            }
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs font-medium outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">-- Select Division --</option>
+                          {RECIPIENT_DIVISION_OPTIONS.map(opt => (
+                            <option key={opt} value={opt}>{opt} ({getShorthand(opt)})</option>
+                          ))}
+                          <option value="__OTHER__">Other / Custom Division</option>
+                        </select>
+                        {(!RECIPIENT_DIVISION_OPTIONS.includes(header.division_display) || header.division_display === '') && (
+                          <input
+                            type="text"
+                            placeholder="Enter Custom Division Name"
+                            value={header.division_display}
+                            onChange={e => {
+                              setHeader({ ...header, division_display: e.target.value });
+                              setIsDirty(true);
+                            }}
+                            className="w-full mt-2 border border-slate-200 p-2 rounded-lg text-xs outline-none bg-white focus:ring-2 focus:ring-blue-500"
+                          />
+                        )}
+                      </div>
+
+                      {/* Department */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            Department
+                          </label>
+                          {getShorthand(header.department) && (
+                            <span className="bg-emerald-100 text-emerald-800 border border-emerald-200 text-[9px] font-black px-1.5 py-0.5 rounded">
+                              {getShorthand(header.department)}
+                            </span>
+                          )}
+                        </div>
+                        <select
+                          value={RECIPIENT_DEPARTMENT_OPTIONS.includes(header.department) ? header.department : (header.department ? '__OTHER__' : '')}
+                          onChange={e => {
+                            const val = e.target.value;
+                            if (val === '__OTHER__') {
+                              if (RECIPIENT_DEPARTMENT_OPTIONS.includes(header.department)) {
+                                setHeader({ ...header, department: '' });
+                              }
+                            } else {
+                              setHeader({ ...header, department: val });
+                            }
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs font-medium outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">-- Select Department --</option>
+                          {RECIPIENT_DEPARTMENT_OPTIONS.map(opt => (
+                            <option key={opt} value={opt}>{opt} ({getShorthand(opt)})</option>
+                          ))}
+                          <option value="__OTHER__">Other / Custom Department</option>
+                        </select>
+                        {(!RECIPIENT_DEPARTMENT_OPTIONS.includes(header.department) || header.department === '') && (
+                          <input
+                            type="text"
+                            placeholder="Enter Custom Department"
+                            value={header.department}
+                            onChange={e => {
+                              setHeader({ ...header, department: e.target.value });
+                              setIsDirty(true);
+                            }}
+                            className="w-full mt-2 border border-slate-200 p-2 rounded-lg text-xs outline-none bg-white focus:ring-2 focus:ring-blue-500"
+                          />
+                        )}
+                      </div>
+
+                      {/* Address */}
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                          Address / Location
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Lansdowne, Dehradun, Rishikesh"
+                          value={header.address}
+                          onChange={e => {
+                            setHeader({ ...header, address: e.target.value });
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+
+                      {/* Subject with Quick Templates */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                            Quotation Subject <span className="text-red-500">*</span>
+                          </label>
+                        </div>
+                        <textarea
+                          rows={2}
+                          placeholder="e.g. Preparation of Detailed Project Report (DPR) for..."
+                          value={header.subject}
+                          onChange={e => {
+                            setHeader({ ...header, subject: e.target.value });
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
+                        />
+                        {/* Quick Subject Starters */}
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          <span className="text-[10px] text-slate-400 font-semibold self-center mr-1">Starters:</span>
+                          {SUBJECT_TEMPLATES.map((tpl, i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => {
+                                setHeader({ ...header, subject: tpl });
+                                setIsDirty(true);
+                              }}
+                              className="text-[10px] bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 px-2 py-0.5 rounded transition-colors"
+                            >
+                              {tpl.split(' ')[0]} {tpl.split(' ')[1]}...
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Reference No */}
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-1">
+                          Reference No (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="e.g. Letter no. 1234/UB/2026"
+                          value={header.reference}
+                          onChange={e => {
+                            setHeader({ ...header, reference: e.target.value });
+                            setIsDirty(true);
+                          }}
+                          className="w-full border border-slate-200 p-2.5 rounded-lg text-xs outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                  {/* TAB 3: LINE ITEMS & PRICING */}
+                  <div id="section-items" className="space-y-4 pt-6 border-t-2 border-slate-400 scroll-mt-4">
+                      {/* Quotation Calculation Mode Selector */}
+                      <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
+                            Pricing Calculation Mode
+                          </label>
+                          <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded">
+                            {quoteMode}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleQuoteModeChange('DETAIL')}
+                            className={cn(
+                              "py-2 px-1 text-center rounded-lg text-xs font-bold transition-all border",
+                              quoteMode === 'DETAIL'
+                                ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                            )}
+                          >
+                            Detailed (Rate×Qty)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuoteModeChange('LUMPSUM')}
+                            className={cn(
+                              "py-2 px-1 text-center rounded-lg text-xs font-bold transition-all border",
+                              quoteMode === 'LUMPSUM'
+                                ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                            )}
+                          >
+                            Lumpsum
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleQuoteModeChange('PERCENTAGE')}
+                            className={cn(
+                              "py-2 px-1 text-center rounded-lg text-xs font-bold transition-all border",
+                              quoteMode === 'PERCENTAGE'
+                                ? "bg-blue-600 text-white border-blue-600 shadow-xs"
+                                : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                            )}
+                          >
+                            Percentage / Text
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Actions Bar: Add Row & Preset Library */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-1">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setShowPresetPicker(true)}
+                            className="text-xs font-bold flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white px-3 py-1.5 rounded-lg shadow-xs hover:from-amber-600 hover:to-amber-700 transition-all"
+                          >
+                            <Sparkles size={13} /> Quick Presets
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleRenumberRows}
+                            className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition-colors"
+                            title="Renumber serial numbers sequentially"
+                          >
+                            <Hash size={12} className="inline mr-1" /> Renumber
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsDirty(true);
+                            setRows(prev => [
+                              ...prev,
+                              {
+                                sn: (prev.length + 1).toString(),
+                                particular: '',
+                                rate: 0,
+                                unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : '',
+                                qty: quoteMode === 'LUMPSUM' ? 1 : 0,
+                                amount: 0
+                              }
+                            ]);
+                          }}
+                          className="text-xs font-bold flex items-center gap-1.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                          <Plus size={13} /> Add Blank Item
+                        </button>
+                      </div>
+
+                      {/* Preset Picker Modal */}
+                      {showPresetPicker && (
+                        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl space-y-2 animate-in fade-in-50 duration-150">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-amber-900 uppercase tracking-wider flex items-center gap-1.5">
+                              <Sparkles size={14} className="text-amber-600" /> Engineering Service Presets
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setShowPresetPicker(false)}
+                              className="text-amber-700 hover:text-amber-900 p-1"
+                            >
+                              <X size={14} />
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-1 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                            {SERVICE_PRESETS.map((preset, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => handleAddPreset(preset)}
+                                className="text-left p-2 rounded-lg bg-white border border-amber-100 hover:border-amber-300 hover:bg-amber-100/40 transition-all flex items-start justify-between gap-2 group"
+                              >
+                                <div>
+                                  <p className="text-xs font-bold text-slate-800 group-hover:text-amber-900">{preset.title}</p>
+                                  <p className="text-[10px] text-slate-500 line-clamp-1">{preset.particular}</p>
+                                </div>
+                                <span className="text-[9px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded shrink-0">
+                                  + Add ({preset.unit})
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Line Item Cards */}
+                      <div className="space-y-3">
+                        {rows.map((row, index) => (
+                          <div
+                            key={index}
+                            className="bg-slate-50/80 p-3.5 rounded-xl border border-slate-200 shadow-xs hover:border-blue-300 transition-all space-y-2.5"
+                          >
+                            {/* Card Top: SN & Actions */}
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <span className="bg-slate-200 text-slate-700 text-[10px] font-black px-2 py-0.5 rounded">
+                                  #{index + 1}
+                                </span>
+                                <input
+                                  type="text"
+                                  value={row.sn}
+                                  placeholder="SN"
+                                  onChange={e => updateRow(index, 'sn', e.target.value)}
+                                  className="w-14 border border-slate-200 rounded px-1.5 py-0.5 text-xs font-bold text-center bg-white"
+                                  title="Item Serial Number"
+                                />
+                              </div>
+
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveRow(index, 'up')}
+                                  disabled={index === 0}
+                                  className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                  title="Move Up"
+                                >
+                                  <ArrowUp size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveRow(index, 'down')}
+                                  disabled={index === rows.length - 1}
+                                  className="p-1 rounded text-slate-400 hover:text-slate-700 disabled:opacity-30"
+                                  title="Move Down"
+                                >
+                                  <ArrowDown size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDuplicateRow(index)}
+                                  className="p-1 rounded text-slate-400 hover:text-blue-600"
+                                  title="Duplicate Item"
+                                >
+                                  <Copy size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteRow(index)}
+                                  className="p-1 rounded text-slate-400 hover:text-red-600"
+                                  title="Delete Item"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Description / Particulars */}
+                            <div>
+                              <textarea
+                                rows={2}
+                                placeholder="Service description / particulars..."
+                                value={row.particular}
+                                onChange={e => updateRow(index, 'particular', e.target.value)}
+                                className="w-full border border-slate-200 p-2 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-500 outline-none leading-relaxed"
+                              />
+                              {/* Quick Unit Chips */}
+                              <div className="mt-1 flex flex-wrap gap-1 items-center">
+                                <span className="text-[9px] text-slate-400 font-bold uppercase mr-1">Units:</span>
+                                {COMMON_UNITS.map(u => (
+                                  <button
+                                    key={u}
+                                    type="button"
+                                    onClick={() => updateRow(index, 'unit', u)}
+                                    className={cn(
+                                      "text-[9px] px-1.5 py-0.5 rounded font-semibold transition-colors",
+                                      row.unit === u
+                                        ? "bg-blue-600 text-white"
+                                        : "bg-slate-200/70 text-slate-600 hover:bg-slate-300"
+                                    )}
+                                  >
+                                    {u}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+
+                            {/* Calculations Grid */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 items-center">
+                              {quoteMode !== 'PERCENTAGE' && (
+                                <div>
+                                  <label className="block text-[9px] font-bold text-slate-500 uppercase mb-0.5">
+                                    {quoteMode === 'LUMPSUM' ? 'Amount' : 'Rate (₹)'}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    placeholder="0"
+                                    value={row.rate || ''}
+                                    onChange={e => updateRow(index, 'rate', e.target.value)}
+                                    className="w-full border border-slate-200 p-1.5 rounded-md text-xs bg-white font-semibold text-slate-800"
+                                  />
+                                </div>
+                              )}
+
+                              <div>
+                                <label className="block text-[9px] font-bold text-slate-500 uppercase mb-0.5">Unit</label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. Job, Km"
+                                  value={row.unit}
+                                  onChange={e => updateRow(index, 'unit', e.target.value)}
+                                  className="w-full border border-slate-200 p-1.5 rounded-md text-xs bg-white font-semibold text-slate-800"
+                                />
+                              </div>
+
+                              {quoteMode === 'PERCENTAGE' && (
+                                <div className="sm:col-span-2">
+                                  <label className="block text-[9px] font-bold text-slate-500 uppercase mb-0.5">
+                                    Amount / Formula Text
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="e.g. 2.5% of Project Cost"
+                                    value={row.amount || ''}
+                                    onChange={e => updateRow(index, 'amount', e.target.value)}
+                                    className="w-full border border-slate-200 p-1.5 rounded-md text-xs bg-white font-semibold text-slate-800"
+                                  />
+                                </div>
+                              )}
+
+                              {quoteMode === 'DETAIL' && (
+                                <>
+                                  <div>
+                                    <label className="block text-[9px] font-bold text-slate-500 uppercase mb-0.5">Quantity</label>
+                                    <input
+                                      type="number"
+                                      placeholder="1"
+                                      value={row.qty || ''}
+                                      onChange={e => updateRow(index, 'qty', e.target.value)}
+                                      className="w-full border border-slate-200 p-1.5 rounded-md text-xs bg-white font-semibold text-slate-800"
+                                    />
+                                  </div>
+
+                                  <div>
+                                    <label className="block text-[9px] font-bold text-slate-500 uppercase mb-0.5 text-right">
+                                      Subtotal
+                                    </label>
+                                    <div className="bg-blue-50/80 border border-blue-200 p-1.5 rounded-md text-xs font-black text-blue-800 text-right truncate">
+                                      ₹{Number(row.amount || 0).toLocaleString('en-IN')}
+                                    </div>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Financial Summary Card */}
+                      <div className="p-4 bg-slate-900 rounded-xl shadow-md border border-slate-800 text-white space-y-2 mt-4">
+                        <div className="flex justify-between items-center text-xs text-slate-400 font-semibold uppercase tracking-wider">
+                          <span>Base Amount</span>
+                          <span className="font-mono text-white text-sm">
+                            {quoteMode === 'PERCENTAGE' ? displayTotal : `₹${numericTotal.toLocaleString('en-IN')}`}
+                          </span>
+                        </div>
+                        {quoteMode !== 'PERCENTAGE' && (
+                          <>
+                            <div className="flex justify-between items-center text-xs text-blue-400 font-semibold uppercase tracking-wider">
+                              <span>GST (+18% In Works Flow)</span>
+                              <span className="font-mono">+ ₹{(numericTotal * 0.18).toLocaleString('en-IN')}</span>
+                            </div>
+                            <div className="h-px bg-slate-800 my-1" />
+                            <div className="flex justify-between items-center text-sm font-black">
+                              <span className="uppercase text-slate-300">Total Work Value</span>
+                              <span className="text-xl font-mono text-emerald-400">
+                                ₹{(numericTotal * 1.18).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-400 italic">
+                              In Words: <span className="text-slate-200 font-medium">{numberToWordsIndian(numericTotal)}</span>
+                            </p>
+                          </>
+                        )}
+                      </div>
+
+                    </div>
+
+                  {/* TAB 4: TERMS & CONDITIONS & NOTES */}
+                  <div id="section-terms" className="space-y-4 pt-6 border-t-2 border-slate-400 scroll-mt-4">
+                      {/* Terms & Conditions Toggle */}
+                      <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+                        <div>
+                          <p className="text-xs font-bold text-slate-900 uppercase tracking-wider">
+                            Include Terms & Conditions Page
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Adds Page 2 with Payment Stages & Official Bank Account
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowTerms(!showTerms);
+                            setIsDirty(true);
+                          }}
+                          className={cn(
+                            "relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out",
+                            showTerms ? "bg-blue-600" : "bg-slate-300"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                              showTerms ? "translate-x-5" : "translate-x-0"
+                            )}
+                          />
+                        </button>
+                      </div>
+
+                      {/* Payment Stages Editor */}
+                      {showTerms && (
+                        <div className="p-4 bg-blue-50/50 border border-blue-200 rounded-xl space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-blue-900 uppercase tracking-wider">
+                              Payment Stages
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsDirty(true);
+                                setTermsData({
+                                  ...termsData,
+                                  stages: [...termsData.stages, { percentage: '10%', label: 'on next milestone.' }]
+                                });
+                              }}
+                              className="text-[10px] font-bold text-blue-700 bg-white border border-blue-200 px-2 py-0.5 rounded shadow-xs hover:bg-blue-50"
+                            >
+                              + Add Stage
+                            </button>
+                          </div>
+                          {termsData.stages.map((stage: { percentage: string; label: string }, i: number) => (
+                            <div key={i} className="flex gap-2 items-center">
+                              <input
+                                type="text"
+                                value={stage.percentage}
+                                onChange={e => {
+                                  const newStages = [...termsData.stages];
+                                  newStages[i].percentage = e.target.value;
+                                  setTermsData({ ...termsData, stages: newStages });
+                                  setIsDirty(true);
+                                }}
+                                className="w-16 border border-slate-200 p-2 rounded-lg text-xs font-bold text-center bg-white"
+                                placeholder="50%"
+                              />
+                              <input
+                                type="text"
+                                value={stage.label}
+                                onChange={e => {
+                                  const newStages = [...termsData.stages];
+                                  newStages[i].label = e.target.value;
+                                  setTermsData({ ...termsData, stages: newStages });
+                                  setIsDirty(true);
+                                }}
+                                className="flex-1 border border-slate-200 p-2 rounded-lg text-xs bg-white"
+                                placeholder="Stage description"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setIsDirty(true);
+                                  setTermsData({
+                                    ...termsData,
+                                    stages: termsData.stages.filter((_: unknown, idx: number) => idx !== i)
+                                  });
+                                }}
+                                className="p-1.5 text-slate-400 hover:text-red-500 rounded bg-white border border-slate-200"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Quotation Notes Editor */}
+                      <div className="p-4 bg-yellow-50/50 border border-yellow-200 rounded-xl space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-yellow-900 uppercase tracking-wider">
+                            Quotation Notes
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotes([...notes, '']);
+                              setIsDirty(true);
+                            }}
+                            className="text-[10px] font-bold text-yellow-800 bg-white border border-yellow-200 px-2 py-0.5 rounded shadow-xs hover:bg-yellow-100"
+                          >
+                            + Add Note
+                          </button>
+                        </div>
+                        {/* Note Presets */}
+                        <div className="flex flex-wrap gap-1">
+                          {NOTE_PRESETS.map((np, i) => (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => {
+                                if (!notes.includes(np)) {
+                                  setNotes(prev => [...prev.filter(Boolean), np]);
+                                  setIsDirty(true);
+                                }
+                              }}
+                              className="text-[10px] bg-white border border-yellow-200 hover:bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded"
+                            >
+                              + {np.split(' ')[0]} {np.split(' ')[1]}...
+                            </button>
+                          ))}
+                        </div>
+
+                        {notes.map((note, i) => (
+                          <div key={i} className="flex gap-2 items-center">
+                            <span className="text-xs font-bold text-slate-400 w-4">{i + 1}.</span>
+                            <input
+                              type="text"
+                              value={note}
+                              onChange={e => {
+                                const newNotes = [...notes];
+                                newNotes[i] = e.target.value;
+                                setNotes(newNotes);
+                                setIsDirty(true);
+                              }}
+                              className="flex-1 border border-slate-200 p-2 rounded-lg text-xs bg-white"
+                              placeholder="e.g. GST extra as applicable."
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotes(notes.filter((_, idx) => idx !== i));
+                                setIsDirty(true);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-red-500 rounded bg-white border border-slate-200"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Bank Account Details Card */}
+                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                        <span className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-2">
+                          Attached Bank Details (Auto-Selected)
+                        </span>
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Bank</span>
+                            <p className="font-bold text-slate-800">Indian Overseas Bank</p>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">Branch</span>
+                            <p className="font-bold text-slate-800">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sahastradhara Rd, Dehradun' : 'Vasant Vihar'}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">A/C Number</span>
+                            <p className="font-mono font-bold text-blue-700">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '386 902 000 000 099' : '055 202 000 00 1619'}
+                            </p>
+                          </div>
+                          <div>
+                            <span className="text-[10px] font-bold text-slate-400 uppercase">IFSC</span>
+                            <p className="font-mono font-bold text-blue-700">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'IOBA0003869' : 'IOBA0000552'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                </>
+              )}
+            </div>
+
+            {/* STICKY FOOTER IN FORM */}
+            <div className="p-3.5 border-t border-slate-200 bg-white shrink-0 shadow-lg space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-500">Quoted Total:</span>
+                <span className="font-bold text-sm text-slate-900 font-mono">{displayTotal}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleGenerateAndSync}
+                disabled={isSaving || isLoadingQuote}
+                className="w-full bg-blue-700 hover:bg-blue-800 text-white py-2.5 px-4 rounded-xl flex justify-center items-center gap-2 font-bold text-xs shadow-md transition-all disabled:opacity-60"
+              >
+                {isSaving ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
+                {isEditMode ? "Update Quotation" : "Generate & Save Quotation"}
+              </button>
+            </div>
+          </aside>
         )}
 
-        {/* Zoom Control Bar */}
-        <div className="sticky top-0 z-10 bg-white/90 backdrop-blur-sm border border-slate-300 rounded-lg shadow-sm px-3 py-1.5 flex items-center gap-2 text-xs text-slate-700 w-full max-w-[210mm] print:hidden">
-          <span className="font-semibold text-slate-500 uppercase text-[10px] tracking-wider">Preview:</span>
-          <button
-            type="button"
-            onClick={() => setZoomLevel(prev => Math.max(0.5, Number((prev - 0.1).toFixed(2))))}
-            className="p-1 rounded hover:bg-slate-100 text-slate-600"
-            title="Zoom Out"
-          >
-            <ZoomOut size={14} />
-          </button>
-          <span className="font-mono text-xs font-bold w-12 text-center">{Math.round(zoomLevel * 100)}%</span>
-          <button
-            type="button"
-            onClick={() => setZoomLevel(prev => Math.min(1.4, Number((prev + 0.1).toFixed(2))))}
-            className="p-1 rounded hover:bg-slate-100 text-slate-600"
-            title="Zoom In"
-          >
-            <ZoomIn size={14} />
-          </button>
-          <div className="h-3 w-[1px] bg-slate-300 mx-1" />
-          <button
-            type="button"
-            onClick={() => setZoomLevel(1)}
-            className="px-2 py-0.5 text-[10px] font-bold rounded hover:bg-slate-100 text-slate-600 flex items-center gap-1"
-            title="Reset Zoom to 100%"
-          >
-            <RotateCcw size={11} /> 100%
-          </button>
-          <button
-            type="button"
-            onClick={() => setZoomLevel(0.85)}
-            className="px-2 py-0.5 text-[10px] font-bold rounded hover:bg-slate-100 text-slate-600"
-            title="Fit preview on typical laptop screens"
-          >
-            Fit Screen
-          </button>
-          {(!id || isEditMode) && (
-            <>
+        {/* RIGHT PANE: LIVE DOCUMENT CANVAS */}
+        <main className={cn(
+          "flex-1 bg-slate-200/90 flex flex-col items-center overflow-auto p-4 sm:p-6 min-w-0 transition-all",
+          mobileView === 'preview' ? "flex" : "hidden lg:flex"
+        )}>
+          {/* Zoom & Document Toolbar */}
+          <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border border-slate-300 rounded-xl shadow-sm px-3.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 w-full max-w-[210mm] print:hidden mb-4">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-slate-400 uppercase text-[10px] tracking-wider">Zoom:</span>
+              <button
+                type="button"
+                onClick={() => setZoomLevel(prev => Math.max(0.4, Number((prev - 0.1).toFixed(2))))}
+                className="p-1 rounded hover:bg-slate-100 text-slate-600"
+                title="Zoom Out"
+              >
+                <ZoomOut size={14} />
+              </button>
+              <span className="font-mono text-xs font-bold w-12 text-center">{Math.round(zoomLevel * 100)}%</span>
+              <button
+                type="button"
+                onClick={() => setZoomLevel(prev => Math.min(1.5, Number((prev + 0.1).toFixed(2))))}
+                className="p-1 rounded hover:bg-slate-100 text-slate-600"
+                title="Zoom In"
+              >
+                <ZoomIn size={14} />
+              </button>
               <div className="h-3 w-[1px] bg-slate-300 mx-1" />
               <button
                 type="button"
-                onClick={() => handlePrint()}
-                className="ml-auto px-3 py-1 bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs rounded shadow-sm flex items-center gap-1.5 transition-colors"
-                title="Print quotation directly"
+                onClick={() => setZoomLevel(1)}
+                className="px-2 py-0.5 text-[10px] font-bold rounded hover:bg-slate-100 text-slate-600"
               >
-                <Printer size={13} /> Print PDF
+                100%
               </button>
-            </>
-          )}
-        </div>
+              <button
+                type="button"
+                onClick={() => setZoomLevel(0.85)}
+                className="px-2 py-0.5 text-[10px] font-bold rounded hover:bg-slate-100 text-slate-600"
+              >
+                Fit
+              </button>
+            </div>
 
-        {/* Responsive Document Wrapper */}
-        {isLoadingQuote && id && !isEditMode ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-24 text-slate-500">
-            <Loader2 className="animate-spin mb-3 text-blue-600" size={36} />
-            <p className="text-sm font-bold text-slate-700">Loading quotation preview...</p>
-          </div>
-        ) : (
-        <div className="w-full flex-1 overflow-x-auto flex flex-col items-center min-w-0 print:overflow-visible">
-          <div
-            style={{
-              transform: `scale(${zoomLevel})`,
-              transformOrigin: 'top center',
-              transition: 'transform 0.15s ease-out'
-            }}
-          >
-            <div ref={componentRef} className="flex flex-col gap-8 print:gap-0 shrink-0 w-[210mm]">
-              <div className="bg-white shadow-2xl flex flex-col relative print:shadow-none" style={{ width: '210mm', minHeight: '297mm', padding: '10mm 15mm' }}>
-
-                <div className="flex justify-between items-center mb-1">
-                  <div className="flex items-center gap-6">
-                    <img src={logoPath} alt="Logo" className="w-24 object-contain" />
-                    <div className="flex flex-col justify-center">
-                      <h1 className="text-[28px] font-black text-[#1a3f85] tracking-tight leading-none mb-1.5">
-                        {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? (
-                          <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span> Pvt. Ltd.</>
-                        ) : (
-                          <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span></>
-                        )}
-                      </h1>
-                      <p className="text-[#1a3f85] font-bold text-xs tracking-[0.25em] uppercase">
-                        Design ◆ Consultancy ◆ Construction
-                      </p>
-                    </div>
-                  </div>
-                  <div className="text-right flex flex-col justify-center gap-1.5">
-                    <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wide">
-                      GSTIN: {header.firm === 'URBANBUILD™' ? <span className="text-[#1a3f85]">05BSSPT0457K1Z4</span> : <span className="text-[#1a3f85] bg-blue-50 px-1.5 py-0.5 border border-blue-100 rounded-sm">05AADCU8305Q1ZW</span>}
-                    </p>
-                    <p className="text-sm font-bold text-slate-800 tracking-wider">
-                      📞 {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '9259002105' : '82917 22917'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-col items-center justify-center text-center text-[10px] text-slate-600 border-b-[3px] border-[#1a3f85] pb-4 mb-6 leading-relaxed font-medium">
-                  <p className="uppercase tracking-wide">
-                    <span className="text-[#1a3f85] font-black mr-1">RO:</span>
-                    {header.firm === 'URBANBUILD™ Pvt. Ltd.'
-                      ? "500, Satya Vihar lane, Chakrata Road, Dehradun, 248001"
-                      : "Bhaniyawala Tiraha, Jollygrant Dehradun, 248140"}
-                  </p>
-                  <p className="mt-1 tracking-widest text-[9px] font-semibold text-slate-500 uppercase">
-                    Email: <span className="text-[#1a3f85] font-bold lowercase">consultancy@urbanbuild.co.in</span> &nbsp;|&nbsp; Website: <span className="text-[#1a3f85] font-bold lowercase">urbanbuild.co.in</span>
-                  </p>
-                </div>
-
-                <div className="flex-1 flex flex-col">
-                  {(() => {
-                    const rowCount = sortedRows.length;
-                    const isLight = rowCount <= 3;     // Very few rows
-                    const isMedium = rowCount <= 6;    // Normal density
-                    const isHeavy = rowCount <= 10;    // High density
-                    const isExtreme = rowCount > 10;   // Maximum density
-
-                    // Vertical Spacing (Margins)
-                    const mbSmall = isLight ? 'mb-2' : (isMedium ? 'mb-1.5' : 'mb-1');
-                    const mbMed = isLight ? 'mb-4' : (isMedium ? 'mb-3' : (isHeavy ? 'mb-2' : 'mb-1'));
-                    const mtMed = isLight ? 'mt-2' : (isMedium ? 'mt-1.5' : 'mt-1');
-                    const footerGap = isLight ? 'space-y-8' : (isMedium ? 'space-y-6' : (isHeavy ? 'space-y-4' : 'space-y-2'));
-
-                    // Table Cell Padding
-                    const cellPadding = isLight ? 'py-2' : (isMedium ? 'py-1.5' : (isHeavy ? 'py-1' : 'py-0.5'));
-                    const headPadding = isLight ? 'py-2' : (isMedium ? 'py-1.5' : 'py-1');
-
-                    return (
-                      <>
-                        <div className={`flex justify-between font-bold text-[11px] ${mbMed} text-slate-800`}>
-                          <p>L.N.: {(() => {
-                            if (id && !isEditMode && originalUbqn) {
-                              return formatDisplayUbqn(originalUbqn, header.ubSection);
-                            }
-                            const typeChar = header.docType === 'Tender' ? 'T' : header.docType === 'HR' ? 'H' : 'Q';
-                            if (!header.ubqn?.trim()) return `__ (${typeChar})- ____`;
-                            return buildCanonicalUbqn(header.ubqn, header.ubSection, header.docType);
-                          })()}</p>
-                          <p>{header.date ? `Date: ${header.date.split('-').reverse().join('/')}` : ''}</p>
-                        </div>
-
-                        <div className={cn(mbMed, "text-xs font-semibold text-slate-900", isLight ? "leading-loose" : (isMedium ? "leading-relaxed" : "leading-tight"))}>
-                          To,<br />
-                          {header.client}<br />
-                          {header.division_display}<br />
-                          {header.department}<br />
-                          {header.address}
-                        </div>
-
-                        <div className={`${mbSmall} text-[11px] font-bold uppercase text-slate-900`}>Sub: {header.subject}</div>
-
-                        <div className={`${mbMed} text-xs text-slate-800 ${mtMed}`}>
-                          <p>Respected Sir,</p>
-                          <p className={`${isLight ? 'mt-1.5' : 'mt-0.5'} font-medium`}>With due regards, please find below the quotation for your perusal:</p>
-                        </div>
-
-                        <table className={`w-full border-collapse border border-slate-900 text-[11px] ${mbMed}`}>
-                          <thead className="bg-slate-100 font-bold uppercase">
-                            <tr>
-                              <th className={`border border-slate-900 ${headPadding} w-14 text-center`}>SN</th>
-                              <th className={`border border-slate-900 ${headPadding} px-2 text-left`}>Particulars</th>
-                              {quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? (
-                                <>
-                                  <th className={`border border-slate-900 ${headPadding} w-20 text-center`}>Unit</th>
-                                  <th className={`border border-slate-900 ${headPadding} px-2 w-28 text-right`}>Amount</th>
-                                </>
-                              ) : (
-                                <>
-                                  <th className={`border border-slate-900 ${headPadding} w-20 text-center`}>Rate</th>
-                                  <th className={`border border-slate-900 ${headPadding} w-16 text-center`}>Unit</th>
-                                  <th className={`border border-slate-900 ${headPadding} w-14 text-center`}>Qty</th>
-                                  <th className={`border border-slate-900 ${headPadding} px-2 w-24 text-right`}>Amount</th>
-                                </>
-                              )}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {sortedRows.map((item, index) => {
-                              const snStr = (item.sn || '').toString();
-                              const isSubItem = snStr.includes('.');
-
-                              const formatVal = (val: string | number) => {
-                                const num = parseFloat(String(val));
-                                if (isNaN(num) || num === 0) return "-";
-                                return num.toLocaleString('en-IN');
-                              };
-
-                              return (
-                                <tr key={index}>
-                                  <td className={`border border-slate-900 ${cellPadding} text-center align-top font-medium`}>{snStr || "-"}</td>
-                                  <td className={`border border-slate-900 ${cellPadding} px-2 align-top whitespace-pre-wrap ${isLight ? 'leading-relaxed' : 'leading-tight'} ${isSubItem ? "pl-6" : "font-bold"}`}>
-                                    {item.particular || "-"}
-                                  </td>
-                                  {quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? (
-                                    <>
-                                      <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{item.unit || "-"}</td>
-                                      <td className={`border border-slate-900 ${cellPadding} px-2 text-right align-top font-bold`}>
-                                        {quoteMode === 'PERCENTAGE' ? (item.amount || "-") : (Number(item.amount) > 0 ? Number(item.amount).toLocaleString('en-IN') : "-")}
-                                      </td>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{formatVal(item.rate)}</td>
-                                      <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{item.unit || "-"}</td>
-                                      <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{formatVal(item.qty)}</td>
-                                      <td className={`border border-slate-900 ${cellPadding} px-2 text-right align-top font-bold`}>
-                                        {Number(item.amount) > 0 ? Number(item.amount).toLocaleString('en-IN') : "-"}
-                                      </td>
-                                    </>
-                                  )}
-                                </tr>
-                              );
-                            })}
-                            <tr className="bg-slate-50 font-bold text-slate-900">
-                              <td colSpan={quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? 3 : 5} className="border border-slate-900 py-1.5 px-2 text-right uppercase text-[9px] tracking-wider">Total Quoted Amount:</td>
-                              <td className="border border-slate-900 py-1.5 px-2 text-right">{displayTotal}</td>
-                            </tr>
-                          </tbody>
-                        </table>
-
-                        <div className={`${mbSmall} text-[10px] font-bold text-slate-800 italic uppercase`}>
-                          Amount in words: {quoteMode === 'PERCENTAGE' ? displayTotal : numberToWordsIndian(numericTotal)}
-                        </div>
-
-                        <div className={`${mbMed} flex items-start gap-1`}>
-                          <span className="text-[9px] font-bold underline italic text-slate-600 shrink-0">Note:</span>
-                          <ol className="text-[9px] font-bold italic text-slate-600 list-decimal pl-3 m-0 space-y-0.5">
-                            {notes.map((note, idx) => (
-                              note.trim() && <li key={idx} className="underline">{note}</li>
-                            ))}
-                            {showTerms && (
-                              <li className="underline">Conditions Attached.</li>
-                            )}
-                          </ol>
-                        </div>
-
-                        <div className={cn("mt-auto break-inside-avoid shrink-0", footerGap)}>
-                          <div className="flex justify-end pr-4">
-                            <div className="text-left flex flex-col items-start border-l-2 border-blue-100 pl-4">
-                              <p className="text-[10px] font-medium italic text-slate-500 mb-1">
-                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sincerely,' : 'Yours sincerely,'}
-                              </p>
-                              <p className="font-black text-[12px] uppercase tracking-widest text-[#1a3f85] mb-2">
-                                For {header.firm}
-                              </p>
-                              <p className="font-bold text-[12px] text-slate-900 tracking-tight">
-                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Er. Ajay Kumar Singh' : 'Er. Naveen Kumar'}
-                              </p>
-                              <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest mt-0.5">
-                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Executive Director' : 'Assistant Director (Consultancy)'}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="text-center pb-2">
-                            <span className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-slate-50 rounded-full text-[7px] font-bold text-slate-400 uppercase tracking-widest border border-slate-100 shadow-sm">
-                              <svg className="w-3 h-3 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                              This is a computer generated quote and does not require a physical signature
-                            </span>
-                          </div>
-                        </div>
-                      </>
-                    );
-                  })()}
-                </div>
-
-                <div className="absolute bottom-4 left-0 right-0 px-10">
-                  <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-[7.5px] text-slate-400 font-medium tracking-wide">
-                    <p>IT Applications by: <span className="font-bold text-slate-600">Aetroniq Digital & Automation Services</span></p>
-                    <p>Powered by <span className="font-black text-slate-800">URBANBUILD™</span></p>
-                  </div>
-                </div>
-              </div>
-
-              {showTerms && (
-                <div className="bg-white shadow-2xl flex flex-col relative print:shadow-none print:break-before-page" style={{ width: '210mm', minHeight: '297mm', padding: '15mm' }}>
-                  <div className="flex justify-between items-center border-b-[3px] border-[#1a3f85] pb-4 mb-6">
-                    <div className="flex items-center gap-6">
-                      <img src={logoPath} alt="Logo" className="w-24 object-contain" />
-                      <div className="flex flex-col justify-center">
-                        <h1 className="text-[28px] font-black text-[#1a3f85] tracking-tight leading-none mb-1.5">
-                          {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? (
-                            <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span> Pvt. Ltd.</>
-                          ) : (
-                            <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span></>
-                          )}
-                        </h1>
-                        <p className="text-[#1a3f85] font-bold text-xs tracking-[0.25em] uppercase">
-                          Design ◆ Consultancy ◆ Construction
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="border-b-2 border-blue-800 pb-2 mb-8">
-                    <h2 className="text-xl font-black text-blue-900 uppercase">Terms & Conditions</h2>
-                  </div>
-
-                  <div className="space-y-8 text-sm text-slate-800 leading-relaxed">
-                    <section>
-                      <h3 className="font-bold text-blue-800 border-b border-blue-100 mb-3 pb-1">1. Payment Schedule</h3>
-                      <p className="mb-2">The professional fees shall be payable by the Client as per the following stages:</p>
-                      <ul className="list-disc pl-6 space-y-2">
-                        {termsData.stages.map((stage, i) => (
-                          <li key={i} className="font-medium px-2 py-1 bg-blue-50/50 rounded">
-                            <span className="font-bold text-blue-700">{stage.percentage}</span> {stage.label}
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-
-                    <section>
-                      <h3 className="font-bold text-blue-800 border-b border-blue-100 mb-3 pb-1">2. General Conditions</h3>
-                      <ul className="list-disc pl-6 space-y-3">
-                        <li>All government fees, statutory charges, approval fees, taxes, or levies, if applicable, shall be borne and paid by the Client and are not included in this quotation.</li>
-                        <li>All payments made shall be non-refundable once the work has commenced.</li>
-                        <li>This quotation shall remain valid for one (01) month from the date of issue unless modified in writing.</li>
-                      </ul>
-                    </section>
-
-                    <section className="bg-slate-50 border border-slate-200 p-6 rounded-xl mt-8">
-                      <h3 className="font-bold text-blue-900 uppercase tracking-wider mb-4 border-b border-slate-300 pb-2 flex items-center gap-2">
-                        <span className="bg-blue-800 text-white p-1 rounded text-[10px]">FIX</span> Account Details
-                      </h3>
-                      <div className="grid grid-cols-2 gap-y-4 gap-x-8">
-                        <div>
-                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">Bank Name</p>
-                          <p className="font-black text-slate-900">Indian Overseas Bank</p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">Branch</p>
-                          <p className="font-black text-slate-900 text-xs text-wrap">
-                            {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sahastradhara Road, Dehradun' : 'Vasanth Vihar'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">Account No</p>
-                          <p className="font-black text-blue-800 text-lg tracking-wider">
-                            {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '386 902 000 000 099' : '055 202 000 00 1619'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">IFSC No</p>
-                          <p className="font-black text-blue-800 text-lg tracking-wider">
-                            {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'IOBA0003869' : 'IOBA0000552'}
-                          </p>
-                        </div>
-                      </div>
-                    </section>
-                  </div>
-
-                  <div className="mt-auto pt-10">
-                    <div className="flex justify-end pr-4 mb-2">
-                      <div className="text-left flex flex-col items-start border-l-2 border-blue-100 pl-4">
-                        <p className="text-[10px] font-medium italic text-slate-500 mb-1">
-                          {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sincerely,' : 'Yours sincerely,'}
-                        </p>
-                        <p className="font-black text-[12px] uppercase tracking-widest text-[#1a3f85] mb-2">
-                          For {header.firm}
-                        </p>
-                        <p className="font-bold text-[12px] text-slate-900 tracking-tight">
-                          {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Er. Ajay Kumar Singh' : 'Er. Naveen Kumar'}
-                        </p>
-                        <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest mt-0.5">
-                          {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Executive Director' : 'Assistant Director (Consultancy)'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="absolute bottom-4 left-0 right-0 px-10">
-                    <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-[7.5px] text-slate-400 font-medium tracking-wide">
-                      <p>IT Applications by: <span className="font-bold text-slate-600">Aetroniq Digital & Automation Services</span></p>
-                      <p>Powered by <span className="font-black text-slate-800">URBANBUILD™</span></p>
-                    </div>
-                  </div>
-                </div>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                {showTerms ? '2 Pages' : '1 Page'}
+              </span>
+              {isViewOnly && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/quotations/edit/${id}`, { state: { quoteMode, notes, showTerms, termsData } })}
+                  className="px-2.5 py-1 bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold text-xs rounded-md border border-amber-200 transition-colors flex items-center gap-1"
+                >
+                  <Edit3 size={12} /> Edit
+                </button>
               )}
             </div>
           </div>
-        </div>
-        )}
+
+          {/* DOCUMENT RENDER WRAPPER */}
+          {isLoadingQuote && id && !isEditMode ? (
+            <div className="flex-1 flex flex-col items-center justify-center py-24 text-slate-500">
+              <Loader2 className="animate-spin mb-3 text-blue-600" size={36} />
+              <p className="text-sm font-bold text-slate-700">Loading quotation preview...</p>
+            </div>
+          ) : (
+            <div className="w-full flex-1 overflow-x-auto flex flex-col items-center min-w-0 print:overflow-visible">
+              <div
+                style={{
+                  transform: `scale(${zoomLevel})`,
+                  transformOrigin: 'top center',
+                  transition: 'transform 0.15s ease-out'
+                }}
+              >
+                <div ref={componentRef} className="flex flex-col gap-8 print:gap-0 shrink-0 w-[210mm]">
+                  {/* PAGE 1: LETTERHEAD QUOTATION */}
+                  <div
+                    className="bg-white shadow-2xl flex flex-col relative print:shadow-none"
+                    style={{ width: '210mm', minHeight: '297mm', padding: '10mm 15mm' }}
+                  >
+                    {/* Header */}
+                    <div className="flex justify-between items-center mb-1">
+                      <div className="flex items-center gap-6">
+                        <img src={logoPath} alt="Logo" className="w-24 object-contain" />
+                        <div className="flex flex-col justify-center">
+                          <h1 className="text-[28px] font-black text-[#1a3f85] tracking-tight leading-none mb-1.5">
+                            {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? (
+                              <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span> Pvt. Ltd.</>
+                            ) : (
+                              <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span></>
+                            )}
+                          </h1>
+                          <p className="text-[#1a3f85] font-bold text-xs tracking-[0.25em] uppercase">
+                            Design ◆ Consultancy ◆ Construction
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right flex flex-col justify-center gap-1.5">
+                        <p className="text-[10px] font-bold text-slate-600 uppercase tracking-wide">
+                          GSTIN: {header.firm === 'URBANBUILD™' ? <span className="text-[#1a3f85]">05BSSPT0457K1Z4</span> : <span className="text-[#1a3f85] bg-blue-50 px-1.5 py-0.5 border border-blue-100 rounded-sm">05AADCU8305Q1ZW</span>}
+                        </p>
+                        <p className="text-sm font-bold text-slate-800 tracking-wider">
+                          📞 {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '9259002105' : '82917 22917'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-center justify-center text-center text-[10px] text-slate-600 border-b-[3px] border-[#1a3f85] pb-4 mb-6 leading-relaxed font-medium">
+                      <p className="uppercase tracking-wide">
+                        <span className="text-[#1a3f85] font-black mr-1">RO:</span>
+                        {header.firm === 'URBANBUILD™ Pvt. Ltd.'
+                          ? "500, Satya Vihar lane, Chakrata Road, Dehradun, 248001"
+                          : "Bhaniyawala Tiraha, Jollygrant Dehradun, 248140"}
+                      </p>
+                      <p className="mt-1 tracking-widest text-[9px] font-semibold text-slate-500 uppercase">
+                        Email: <span className="text-[#1a3f85] font-bold lowercase">consultancy@urbanbuild.co.in</span> &nbsp;|&nbsp; Website: <span className="text-[#1a3f85] font-bold lowercase">urbanbuild.co.in</span>
+                      </p>
+                    </div>
+
+                    <div className="flex-1 flex flex-col">
+                      {(() => {
+                        const rowCount = sortedRows.length;
+                        const isLight = rowCount <= 3;
+                        const isMedium = rowCount <= 6;
+                        const isHeavy = rowCount <= 10;
+
+                        const mbSmall = isLight ? 'mb-2' : (isMedium ? 'mb-1.5' : 'mb-1');
+                        const mbMed = isLight ? 'mb-4' : (isMedium ? 'mb-3' : (isHeavy ? 'mb-2' : 'mb-1'));
+                        const mtMed = isLight ? 'mt-2' : (isMedium ? 'mt-1.5' : 'mt-1');
+                        const footerGap = isLight ? 'space-y-8' : (isMedium ? 'space-y-6' : (isHeavy ? 'space-y-4' : 'space-y-2'));
+
+                        const cellPadding = isLight ? 'py-2' : (isMedium ? 'py-1.5' : (isHeavy ? 'py-1' : 'py-0.5'));
+                        const headPadding = isLight ? 'py-2' : (isMedium ? 'py-1.5' : 'py-1');
+
+                        return (
+                          <>
+                            <div className={`flex justify-between font-bold text-[11px] ${mbMed} text-slate-800`}>
+                              <p>L.N.: {(() => {
+                                if (id && !isEditMode && originalUbqn) {
+                                  return formatDisplayUbqn(originalUbqn, header.ubSection);
+                                }
+                                const typeChar = header.docType === 'Tender' ? 'T' : header.docType === 'HR' ? 'H' : 'Q';
+                                if (!header.ubqn?.trim()) return `__ (${typeChar})- ____`;
+                                return buildCanonicalUbqn(header.ubqn, header.ubSection, header.docType);
+                              })()}</p>
+                              <p>{header.date ? `Date: ${header.date.split('-').reverse().join('/')}` : ''}</p>
+                            </div>
+
+                            <div className={cn(mbMed, "text-xs font-semibold text-slate-900", isLight ? "leading-loose" : (isMedium ? "leading-relaxed" : "leading-tight"))}>
+                              To,<br />
+                              {header.client}<br />
+                              {header.division_display}<br />
+                              {header.department}<br />
+                              {header.address}
+                            </div>
+
+                            <div className={`${mbSmall} text-[11px] font-bold uppercase text-slate-900`}>Sub: {header.subject}</div>
+
+                            <div className={`${mbMed} text-xs text-slate-800 ${mtMed}`}>
+                              <p>Respected Sir,</p>
+                              <p className={`${isLight ? 'mt-1.5' : 'mt-0.5'} font-medium`}>With due regards, please find below the quotation for your perusal:</p>
+                            </div>
+
+                            <table className={`w-full border-collapse border border-slate-900 text-[11px] ${mbMed}`}>
+                              <thead className="bg-slate-100 font-bold uppercase">
+                                <tr>
+                                  <th className={`border border-slate-900 ${headPadding} w-14 text-center`}>SN</th>
+                                  <th className={`border border-slate-900 ${headPadding} px-2 text-left`}>Particulars</th>
+                                  {quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? (
+                                    <>
+                                      <th className={`border border-slate-900 ${headPadding} w-20 text-center`}>Unit</th>
+                                      <th className={`border border-slate-900 ${headPadding} px-2 w-28 text-right`}>Amount</th>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <th className={`border border-slate-900 ${headPadding} w-20 text-center`}>Rate</th>
+                                      <th className={`border border-slate-900 ${headPadding} w-16 text-center`}>Unit</th>
+                                      <th className={`border border-slate-900 ${headPadding} w-14 text-center`}>Qty</th>
+                                      <th className={`border border-slate-900 ${headPadding} px-2 w-24 text-right`}>Amount</th>
+                                    </>
+                                  )}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {sortedRows.map((item, index) => {
+                                  const snStr = (item.sn || '').toString();
+                                  const isSubItem = snStr.includes('.');
+
+                                  const formatVal = (val: string | number) => {
+                                    const num = parseFloat(String(val));
+                                    if (isNaN(num) || num === 0) return "-";
+                                    return num.toLocaleString('en-IN');
+                                  };
+
+                                  return (
+                                    <tr key={index}>
+                                      <td className={`border border-slate-900 ${cellPadding} text-center align-top font-medium`}>{snStr || "-"}</td>
+                                      <td className={`border border-slate-900 ${cellPadding} px-2 align-top whitespace-pre-wrap ${isLight ? 'leading-relaxed' : 'leading-tight'} ${isSubItem ? "pl-6" : "font-bold"}`}>
+                                        {item.particular || "-"}
+                                      </td>
+                                      {quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? (
+                                        <>
+                                          <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{item.unit || "-"}</td>
+                                          <td className={`border border-slate-900 ${cellPadding} px-2 text-right align-top font-bold`}>
+                                            {quoteMode === 'PERCENTAGE' ? (item.amount || "-") : (Number(item.amount) > 0 ? Number(item.amount).toLocaleString('en-IN') : "-")}
+                                          </td>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{formatVal(item.rate)}</td>
+                                          <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{item.unit || "-"}</td>
+                                          <td className={`border border-slate-900 ${cellPadding} text-center align-top`}>{formatVal(item.qty)}</td>
+                                          <td className={`border border-slate-900 ${cellPadding} px-2 text-right align-top font-bold`}>
+                                            {Number(item.amount) > 0 ? Number(item.amount).toLocaleString('en-IN') : "-"}
+                                          </td>
+                                        </>
+                                      )}
+                                    </tr>
+                                  );
+                                })}
+                                <tr className="bg-slate-50 font-bold text-slate-900">
+                                  <td colSpan={quoteMode === 'LUMPSUM' || quoteMode === 'PERCENTAGE' ? 3 : 5} className="border border-slate-900 py-1.5 px-2 text-right uppercase text-[9px] tracking-wider">Total Quoted Amount:</td>
+                                  <td className="border border-slate-900 py-1.5 px-2 text-right">{displayTotal}</td>
+                                </tr>
+                              </tbody>
+                            </table>
+
+                            <div className={`${mbSmall} text-[10px] font-bold text-slate-800 italic uppercase`}>
+                              Amount in words: {quoteMode === 'PERCENTAGE' ? displayTotal : numberToWordsIndian(numericTotal)}
+                            </div>
+
+                            <div className={`${mbMed} flex items-start gap-1`}>
+                              <span className="text-[9px] font-bold underline italic text-slate-600 shrink-0">Note:</span>
+                              <ol className="text-[9px] font-bold italic text-slate-600 list-decimal pl-3 m-0 space-y-0.5">
+                                {notes.map((note, idx) => (
+                                  note.trim() && <li key={idx} className="underline">{note}</li>
+                                ))}
+                                {showTerms && (
+                                  <li className="underline">Conditions Attached.</li>
+                                )}
+                              </ol>
+                            </div>
+
+                            <div className={cn("mt-auto break-inside-avoid shrink-0", footerGap)}>
+                              <div className="flex justify-end pr-4">
+                                <div className="text-left flex flex-col items-start border-l-2 border-blue-100 pl-4">
+                                  <p className="text-[10px] font-medium italic text-slate-500 mb-1">
+                                    {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sincerely,' : 'Yours sincerely,'}
+                                  </p>
+                                  <p className="font-black text-[12px] uppercase tracking-widest text-[#1a3f85] mb-2">
+                                    For {header.firm}
+                                  </p>
+                                  <p className="font-bold text-[12px] text-slate-900 tracking-tight">
+                                    {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Er. Anil Pangty' : 'Er. Naveen Kumar'}
+                                  </p>
+                                  <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest mt-0.5">
+                                    {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Executive Director' : 'Assistant Director (Consultancy)'}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div className="text-center pb-2">
+                                <span className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-slate-50 rounded-full text-[7px] font-bold text-slate-400 uppercase tracking-widest border border-slate-100 shadow-sm">
+                                  <svg className="w-3 h-3 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                                  This is a computer generated quote and does not require a physical signature
+                                </span>
+                              </div>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="absolute bottom-4 left-0 right-0 px-10">
+                      <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-[7.5px] text-slate-400 font-medium tracking-wide">
+                        <p>IT Applications by: <span className="font-bold text-slate-600">Aetroniq Digital & Automation Services</span></p>
+                        <p>Powered by <span className="font-black text-slate-800">URBANBUILD™</span></p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* PAGE 2: TERMS & CONDITIONS */}
+                  {showTerms && (
+                    <div
+                      className="bg-white shadow-2xl flex flex-col relative print:shadow-none print:break-before-page"
+                      style={{ width: '210mm', minHeight: '297mm', padding: '15mm' }}
+                    >
+                      <div className="flex justify-between items-center border-b-[3px] border-[#1a3f85] pb-4 mb-6">
+                        <div className="flex items-center gap-6">
+                          <img src={logoPath} alt="Logo" className="w-24 object-contain" />
+                          <div className="flex flex-col justify-center">
+                            <h1 className="text-[28px] font-black text-[#1a3f85] tracking-tight leading-none mb-1.5">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? (
+                                <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span> Pvt. Ltd.</>
+                              ) : (
+                                <>URBANBUILD<span className="text-[9px] font-bold align-top ml-0.5">TM</span></>
+                              )}
+                            </h1>
+                            <p className="text-[#1a3f85] font-bold text-xs tracking-[0.25em] uppercase">
+                              Design ◆ Consultancy ◆ Construction
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="border-b-2 border-blue-800 pb-2 mb-8">
+                        <h2 className="text-xl font-black text-blue-900 uppercase">Terms & Conditions</h2>
+                      </div>
+
+                      <div className="space-y-8 text-sm text-slate-800 leading-relaxed">
+                        <section>
+                          <h3 className="font-bold text-blue-800 border-b border-blue-100 mb-3 pb-1">1. Payment Schedule</h3>
+                          <p className="mb-2">The professional fees shall be payable by the Client as per the following stages:</p>
+                          <ul className="list-disc pl-6 space-y-2">
+                            {termsData.stages.map((stage: { percentage: string; label: string }, i: number) => (
+                              <li key={i} className="font-medium px-2 py-1 bg-blue-50/50 rounded">
+                                <span className="font-bold text-blue-700">{stage.percentage}</span> {stage.label}
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+
+                        <section>
+                          <h3 className="font-bold text-blue-800 border-b border-blue-100 mb-3 pb-1">2. General Conditions</h3>
+                          <ul className="list-disc pl-6 space-y-3">
+                            <li>All government fees, statutory charges, approval fees, taxes, or levies, if applicable, shall be borne and paid by the Client and are not included in this quotation.</li>
+                            <li>All payments made shall be non-refundable once the work has commenced.</li>
+                            <li>This quotation shall remain valid for one (01) month from the date of issue unless modified in writing.</li>
+                          </ul>
+                        </section>
+
+                        <section className="bg-slate-50 border border-slate-200 p-6 rounded-xl mt-8">
+                          <h3 className="font-bold text-blue-900 uppercase tracking-wider mb-4 border-b border-slate-300 pb-2 flex items-center gap-2">
+                            <span className="bg-blue-800 text-white p-1 rounded text-[10px]">FIX</span> Account Details
+                          </h3>
+                          <div className="grid grid-cols-2 gap-y-4 gap-x-8">
+                            <div>
+                              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">Bank Name</p>
+                              <p className="font-black text-slate-900">Indian Overseas Bank</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">Branch</p>
+                              <p className="font-black text-slate-900 text-xs text-wrap">
+                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sahastradhara Road, Dehradun' : 'Vasant Vihar'}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">Account No</p>
+                              <p className="font-black text-blue-800 text-lg tracking-wider">
+                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '386 902 000 000 099' : '055 202 000 00 1619'}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-tighter">IFSC No</p>
+                              <p className="font-black text-blue-800 text-lg tracking-wider">
+                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'IOBA0003869' : 'IOBA0000552'}
+                              </p>
+                            </div>
+                          </div>
+                        </section>
+                      </div>
+
+                      <div className="mt-auto pt-10">
+                        <div className="flex justify-end pr-4 mb-2">
+                          <div className="text-left flex flex-col items-start border-l-2 border-blue-100 pl-4">
+                            <p className="text-[10px] font-medium italic text-slate-500 mb-1">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sincerely,' : 'Yours sincerely,'}
+                            </p>
+                            <p className="font-black text-[12px] uppercase tracking-widest text-[#1a3f85] mb-2">
+                              For {header.firm}
+                            </p>
+                            <p className="font-bold text-[12px] text-slate-900 tracking-tight">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Er. Anil Pangty' : 'Er. Naveen Kumar'}
+                            </p>
+                            <p className="text-[8px] font-black uppercase text-slate-400 tracking-widest mt-0.5">
+                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Executive Director' : 'Assistant Director (Consultancy)'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="absolute bottom-4 left-0 right-0 px-10">
+                        <div className="border-t border-slate-200 pt-2 flex justify-between items-center text-[7.5px] text-slate-400 font-medium tracking-wide">
+                          <p>IT Applications by: <span className="font-bold text-slate-600">Aetroniq Digital & Automation Services</span></p>
+                          <p>Powered by <span className="font-black text-slate-800">URBANBUILD™</span></p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </main>
       </div>
     </div>
   );
 }
-
-
-
