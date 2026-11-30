@@ -51,6 +51,9 @@ export default defineConfig(({ mode }) => ({
         categories: ['business', 'productivity']
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 5000000, // 5MB limit to allow exceljs to be precached
         runtimeCaching: [
           {

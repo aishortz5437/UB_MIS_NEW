@@ -20,16 +20,16 @@ function formatAsBullets(text: string): string {
 function buildCombinedRemarks(work: Work): string | null {
   const parts: string[] = [];
 
-  const techRemarksText =
-    (typeof work.metadata?.checklist_remark_Technical === 'string' && work.metadata.checklist_remark_Technical.trim()) ||
-    (typeof work.checklist?.[991]?.remark === 'string' && work.checklist[991].remark.trim()) ||
-    '';
+  const hasTechChecklist = typeof work.checklist?.[991]?.remark === 'string';
+  const techRemarksText = hasTechChecklist
+    ? work.checklist![991].remark!.trim()
+    : (typeof work.metadata?.checklist_remark_Technical === 'string' ? work.metadata.checklist_remark_Technical.trim() : '');
   if (techRemarksText) parts.push(techRemarksText);
 
-  const adminRemarksText =
-    (typeof work.metadata?.checklist_remark_Administrative === 'string' && work.metadata.checklist_remark_Administrative.trim()) ||
-    (typeof work.checklist?.[992]?.remark === 'string' && work.checklist[992].remark.trim()) ||
-    '';
+  const hasAdminChecklist = typeof work.checklist?.[992]?.remark === 'string';
+  const adminRemarksText = hasAdminChecklist
+    ? work.checklist![992].remark!.trim()
+    : (typeof work.metadata?.checklist_remark_Administrative === 'string' ? work.metadata.checklist_remark_Administrative.trim() : '');
   if (adminRemarksText) parts.push(`Admin: ${adminRemarksText}`);
 
   const techList = work.metadata?.technical_remarks;

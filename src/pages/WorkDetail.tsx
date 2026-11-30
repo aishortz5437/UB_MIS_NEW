@@ -302,7 +302,10 @@ export default function WorkDetail() {
 
     const itemId = group === 'Technical' ? 991 : 992;
     const key = `checklist_remark_${group}`;
-    const existingVal = (currentWork.metadata?.[key] as string) || currentWork.checklist?.[itemId]?.remark || '';
+    const existingVal =
+      typeof currentWork.checklist?.[itemId]?.remark === 'string'
+        ? currentWork.checklist[itemId].remark
+        : (currentWork.metadata?.[key] as string) || '';
     if (draftVal === existingVal) {
       setGroupRemarks(prev => {
         const next = { ...prev };
@@ -336,7 +339,10 @@ export default function WorkDetail() {
   const getGroupRemark = (group: string) => {
     if (groupRemarks[group] !== undefined) return groupRemarks[group];
     const itemId = group === 'Technical' ? 991 : 992;
-    return work?.checklist?.[itemId]?.remark || (work?.metadata?.[`checklist_remark_${group}`] as string) || '';
+    if (typeof work?.checklist?.[itemId]?.remark === 'string') {
+      return work.checklist[itemId].remark;
+    }
+    return (work?.metadata?.[`checklist_remark_${group}`] as string) || '';
   };
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     'Technical': true,

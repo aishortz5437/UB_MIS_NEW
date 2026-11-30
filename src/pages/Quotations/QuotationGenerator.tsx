@@ -99,7 +99,7 @@ const SERVICE_PRESETS = [
   }
 ];
 
-const COMMON_UNITS = ['Job', 'Km', 'Mtr', 'Site', 'Set', 'Month', 'Nos', 'Lumpsum'];
+const COMMON_UNITS = ['1 Job', 'Per Km', 'Per Mtr', 'Lumpsum'];
 
 const SUBJECT_TEMPLATES = [
   'Preparation of Detailed Project Report (DPR) for ',
@@ -309,6 +309,7 @@ const QUOTATION_ITEM_ALTERNATE_COLUMNS: Record<string, string> = {
 };
 
 const liveTableColumnsCache: Record<string, string[] | null> = {};
+
 const getLiveTableColumns = async (tableName: string): Promise<string[] | null> => {
   if (tableName in liveTableColumnsCache && liveTableColumnsCache[tableName]) {
     return liveTableColumnsCache[tableName];
@@ -503,6 +504,8 @@ export default function QuotationGenerator() {
 
   // UI state enhancements
   const [activeTab, setActiveTab] = useState<'doc' | 'client' | 'items' | 'terms'>('doc');
+  const [gstIncluded, setGstIncluded] = useState(false);
+  const prefetchedWorkRef = useRef<{ key: string; work: any | null } | null>(null);
 
   const scrollToSection = (tab: 'doc' | 'client' | 'items' | 'terms') => {
     setActiveTab(tab);
@@ -661,6 +664,9 @@ export default function QuotationGenerator() {
           if (rawMeta && typeof rawMeta === 'object') {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const meta = rawMeta as any;
+            if (typeof meta.include_gst === 'boolean') {
+              setGstIncluded(!meta.include_gst);
+            }
             if (!savedQuoteMode && (meta.quote_mode === 'LUMPSUM' || meta.quote_mode === 'PERCENTAGE' || meta.quote_mode === 'DETAIL')) {
               savedQuoteMode = meta.quote_mode;
             } else if (!savedQuoteMode && meta.percentage_mode === true) {
@@ -1150,7 +1156,7 @@ export default function QuotationGenerator() {
       if (!existingWork) {
         const newWorkMetadata = {
           type: 'Quotation',
-          include_gst: true,
+          include_gst: !gstIncluded,
           base_cost: saveNumericTotal,
           quote_mode: quoteMode,
           percentage_mode: quoteMode === 'PERCENTAGE',
@@ -1188,7 +1194,7 @@ export default function QuotationGenerator() {
         const updatedMeta = {
           ...currentMeta,
           type: currentMeta.type || 'Quotation',
-          include_gst: true,
+          include_gst: !gstIncluded,
           base_cost: saveNumericTotal,
           quote_mode: quoteMode,
           percentage_mode: quoteMode === 'PERCENTAGE',
@@ -1340,15 +1346,7 @@ export default function QuotationGenerator() {
         metadata: { ubqn: fullUBQN, subject: header.subject, actor: actorName },
       });
 
-      navigate(`/quotations/view/${currentQuoteId}`, {
-        state: {
-          quoteMode,
-          quoteItems: rawItemsForMetadata,
-          notes,
-          showTerms,
-          termsData,
-        }
-      });
+      navigate('/quotations');
     } catch (error: unknown) {
       console.error(error);
       toast({
@@ -1750,17 +1748,6 @@ export default function QuotationGenerator() {
 
                   {/* TAB 2: CLIENT & RECIPIENT */}
                   <div id="section-client" className="space-y-4 pt-6 border-t-2 border-slate-400 scroll-mt-4">
-                      {/* Live Client Preview Pill */}
-                      {(header.client || header.division_display || header.department || header.address) && (
-                        <div className="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl">
-                          <span className="text-[9px] font-black text-blue-600 uppercase tracking-wider block mb-1">
-                            Addressing To (Live Preview)
-                          </span>
-                          <p className="text-xs font-bold text-slate-800">
-                            {[header.client, header.division_display, header.department, header.address].filter(Boolean).join(", ")}
-                          </p>
-                        </div>
-                      )}
 
                       {/* Recipient Title */}
                       <div>
@@ -1937,23 +1924,6 @@ export default function QuotationGenerator() {
                           }}
                           className="w-full border border-slate-200 p-2.5 rounded-lg text-xs outline-none bg-slate-50 focus:ring-2 focus:ring-blue-500"
                         />
-                        {/* Quick Subject Starters */}
-                        <div className="mt-1.5 flex flex-wrap gap-1">
-                          <span className="text-[10px] text-slate-400 font-semibold self-center mr-1">Starters:</span>
-                          {SUBJECT_TEMPLATES.map((tpl, i) => (
-                            <button
-                              key={i}
-                              type="button"
-                              onClick={() => {
-                                setHeader({ ...header, subject: tpl });
-                                setIsDirty(true);
-                              }}
-                              className="text-[10px] bg-slate-100 hover:bg-blue-100 text-slate-700 hover:text-blue-700 px-2 py-0.5 rounded transition-colors"
-                            >
-                              {tpl.split(' ')[0]} {tpl.split(' ')[1]}...
-                            </button>
-                          ))}
-                        </div>
                       </div>
 
                       {/* Reference No */}
@@ -2026,45 +1996,81 @@ export default function QuotationGenerator() {
                         </div>
                       </div>
 
-                      {/* Actions Bar: Add Row & Preset Library */}
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 pb-1">
+                      {/* Actions Bar: Add Item & Add Sub-Item */}
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1 pb-1">
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setShowPresetPicker(true)}
-                            className="text-xs font-bold flex items-center gap-1.5 bg-gradient-to-r from-amber-500 to-amber-600 text-white px-3 py-1.5 rounded-lg shadow-xs hover:from-amber-600 hover:to-amber-700 transition-all"
+                            onClick={() => {
+                              setIsDirty(true);
+                              setRows(prev => {
+                                let maxMain = 0;
+                                prev.forEach(r => {
+                                  const match = String(r.sn || '').trim().match(/^(\d+)/);
+                                  if (match) {
+                                    const n = parseInt(match[1], 10);
+                                    if (n > maxMain) maxMain = n;
+                                  }
+                                });
+                                return [
+                                  ...prev,
+                                  {
+                                    sn: String(maxMain + 1),
+                                    particular: '',
+                                    rate: 0,
+                                    unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : '',
+                                    qty: quoteMode === 'LUMPSUM' ? 1 : 0,
+                                    amount: 0
+                                  }
+                                ];
+                              });
+                            }}
+                            className="text-xs font-bold flex items-center gap-1.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-lg transition-colors"
                           >
-                            <Sparkles size={13} /> Quick Presets
+                            <Plus size={13} /> Add Item
                           </button>
                           <button
                             type="button"
-                            onClick={handleRenumberRows}
-                            className="text-[11px] font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg transition-colors"
-                            title="Renumber serial numbers sequentially"
+                            onClick={() => {
+                              setIsDirty(true);
+                              setRows(prev => {
+                                let lastMain = 1;
+                                prev.forEach(r => {
+                                  const s = String(r.sn || '').trim();
+                                  if (/^\d+$/.test(s)) {
+                                    lastMain = parseInt(s, 10);
+                                  } else {
+                                    const m = s.match(/^(\d+)\./);
+                                    if (m) lastMain = parseInt(m[1], 10);
+                                  }
+                                });
+                                let maxSub = 0;
+                                const prefix = `${lastMain}.`;
+                                prev.forEach(r => {
+                                  const s = String(r.sn || '').trim();
+                                  if (s.startsWith(prefix)) {
+                                    const subNum = parseInt(s.slice(prefix.length), 10);
+                                    if (!isNaN(subNum) && subNum > maxSub) maxSub = subNum;
+                                  }
+                                });
+                                return [
+                                  ...prev,
+                                  {
+                                    sn: `${lastMain}.${maxSub + 1}`,
+                                    particular: '',
+                                    rate: 0,
+                                    unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : '',
+                                    qty: quoteMode === 'LUMPSUM' ? 1 : 0,
+                                    amount: 0
+                                  }
+                                ];
+                              });
+                            }}
+                            className="text-xs font-bold flex items-center gap-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg transition-colors"
                           >
-                            <Hash size={12} className="inline mr-1" /> Renumber
+                            <Plus size={13} /> Add Sub-Item
                           </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsDirty(true);
-                            setRows(prev => [
-                              ...prev,
-                              {
-                                sn: (prev.length + 1).toString(),
-                                particular: '',
-                                rate: 0,
-                                unit: quoteMode === 'LUMPSUM' ? 'Lumpsum' : '',
-                                qty: quoteMode === 'LUMPSUM' ? 1 : 0,
-                                amount: 0
-                              }
-                            ]);
-                          }}
-                          className="text-xs font-bold flex items-center gap-1.5 text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-3 py-1.5 rounded-lg transition-colors"
-                        >
-                          <Plus size={13} /> Add Blank Item
-                        </button>
                       </div>
 
                       {/* Preset Picker Modal */}
@@ -2167,11 +2173,11 @@ export default function QuotationGenerator() {
                             {/* Description / Particulars */}
                             <div>
                               <textarea
-                                rows={2}
+                                rows={4}
                                 placeholder="Service description / particulars..."
                                 value={row.particular}
                                 onChange={e => updateRow(index, 'particular', e.target.value)}
-                                className="w-full border border-slate-200 p-2 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-500 outline-none leading-relaxed"
+                                className="w-full min-h-[96px] border border-slate-200 p-2.5 rounded-lg text-xs bg-white focus:ring-2 focus:ring-blue-500 outline-none leading-relaxed"
                               />
                               {/* Quick Unit Chips */}
                               <div className="mt-1 flex flex-wrap gap-1 items-center">
@@ -2276,14 +2282,33 @@ export default function QuotationGenerator() {
                         {quoteMode !== 'PERCENTAGE' && (
                           <>
                             <div className="flex justify-between items-center text-xs text-blue-400 font-semibold uppercase tracking-wider">
-                              <span>GST (+18% In Works Flow)</span>
-                              <span className="font-mono">+ ₹{(numericTotal * 0.18).toLocaleString('en-IN')}</span>
+                              <div className="flex items-center gap-2">
+                                <span>{gstIncluded ? 'GST (Already Included)' : 'GST (+18% In Works Flow)'}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setGstIncluded(prev => !prev);
+                                    setIsDirty(true);
+                                  }}
+                                  className={cn(
+                                    "px-2 py-0.5 rounded text-[10px] font-bold transition-colors border",
+                                    gstIncluded
+                                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+                                      : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
+                                  )}
+                                >
+                                  {gstIncluded ? 'GST Included ✓' : 'Mark GST Included'}
+                                </button>
+                              </div>
+                              <span className="font-mono">
+                                {gstIncluded ? '₹0' : `+ ₹${(numericTotal * 0.18).toLocaleString('en-IN')}`}
+                              </span>
                             </div>
                             <div className="h-px bg-slate-800 my-1" />
                             <div className="flex justify-between items-center text-sm font-black">
                               <span className="uppercase text-slate-300">Total Work Value</span>
                               <span className="text-xl font-mono text-emerald-400">
-                                ₹{(numericTotal * 1.18).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
+                                ₹{(gstIncluded ? numericTotal : numericTotal * 1.18).toLocaleString('en-IN', { maximumFractionDigits: 0 })}
                               </span>
                             </div>
                             <p className="text-[10px] text-slate-400 italic">
@@ -2409,24 +2434,6 @@ export default function QuotationGenerator() {
                             + Add Note
                           </button>
                         </div>
-                        {/* Note Presets */}
-                        <div className="flex flex-wrap gap-1">
-                          {NOTE_PRESETS.map((np, i) => (
-                            <button
-                              key={i}
-                              type="button"
-                              onClick={() => {
-                                if (!notes.includes(np)) {
-                                  setNotes(prev => [...prev.filter(Boolean), np]);
-                                  setIsDirty(true);
-                                }
-                              }}
-                              className="text-[10px] bg-white border border-yellow-200 hover:bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded"
-                            >
-                              + {np.split(' ')[0]} {np.split(' ')[1]}...
-                            </button>
-                          ))}
-                        </div>
 
                         {notes.map((note, i) => (
                           <div key={i} className="flex gap-2 items-center">
@@ -2458,35 +2465,37 @@ export default function QuotationGenerator() {
                       </div>
 
                       {/* Bank Account Details Card */}
-                      <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-2">
-                          Attached Bank Details (Auto-Selected)
-                        </span>
-                        <div className="grid grid-cols-2 gap-2 text-xs">
-                          <div>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Bank</span>
-                            <p className="font-bold text-slate-800">Indian Overseas Bank</p>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Branch</span>
-                            <p className="font-bold text-slate-800">
-                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sahastradhara Rd, Dehradun' : 'Vasant Vihar'}
-                            </p>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">A/C Number</span>
-                            <p className="font-mono font-bold text-blue-700">
-                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '386 902 000 000 099' : '055 202 000 00 1619'}
-                            </p>
-                          </div>
-                          <div>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">IFSC</span>
-                            <p className="font-mono font-bold text-blue-700">
-                              {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'IOBA0003869' : 'IOBA0000552'}
-                            </p>
+                      {showTerms && (
+                        <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                          <span className="text-xs font-black text-slate-700 uppercase tracking-wider block mb-2">
+                            Attached Bank Details (Auto-Selected)
+                          </span>
+                          <div className="grid grid-cols-2 gap-2 text-xs">
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">Bank</span>
+                              <p className="font-bold text-slate-800">Indian Overseas Bank</p>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">Branch</span>
+                              <p className="font-bold text-slate-800">
+                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'Sahastradhara Rd, Dehradun' : 'Vasant Vihar'}
+                              </p>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">A/C Number</span>
+                              <p className="font-mono font-bold text-blue-700">
+                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? '386 902 000 000 099' : '055 202 000 00 1619'}
+                              </p>
+                            </div>
+                            <div>
+                              <span className="text-[10px] font-bold text-slate-400 uppercase">IFSC</span>
+                              <p className="font-mono font-bold text-blue-700">
+                                {header.firm === 'URBANBUILD™ Pvt. Ltd.' ? 'IOBA0003869' : 'IOBA0000552'}
+                              </p>
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                 </>
               )}
@@ -2668,6 +2677,9 @@ export default function QuotationGenerator() {
                             </div>
 
                             <div className={`${mbSmall} text-[11px] font-bold uppercase text-slate-900`}>Sub: {header.subject}</div>
+                            {header.reference?.trim() && (
+                              <div className={`${mbSmall} text-[10.5px] font-semibold text-slate-700`}>Ref: {header.reference}</div>
+                            )}
 
                             <div className={`${mbMed} text-xs text-slate-800 ${mtMed}`}>
                               <p>Respected Sir,</p>

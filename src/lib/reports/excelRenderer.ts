@@ -291,8 +291,6 @@ export async function renderExcel(
   const uniqueCategories = Array.from(new Set(reports.map(r => r.work.type || 'Other')));
   const isMultiCategory = uniqueCategories.length > 1;
 
-  let globalIndex = 0;
-
   if (isMultiCategory) {
     // Render works grouped category-by-category, with subtotal at each category ending
     uniqueCategories.forEach(category => {
@@ -323,31 +321,31 @@ export async function renderExcel(
       const catHasMultipleSections = [r1, r2, pipe, other].filter(s => s.length > 0).length > 1;
 
       if (r1.length > 0) {
-        globalIndex = renderSection(
+        renderSection(
           catHasMultipleSections ? `${category.toUpperCase()} - R1 (With Work Order)` : '',
           r1,
-          globalIndex
+          0
         );
       }
       if (r2.length > 0) {
-        globalIndex = renderSection(
+        renderSection(
           catHasMultipleSections ? `${category.toUpperCase()} - R2 (Under Approval)` : '',
           r2,
-          globalIndex
+          0
         );
       }
       if (pipe.length > 0) {
-        globalIndex = renderSection(
+        renderSection(
           catHasMultipleSections ? `${category.toUpperCase()} - Pipeline Works` : '',
           pipe,
-          globalIndex
+          0
         );
       }
       if (other.length > 0) {
-        globalIndex = renderSection(
+        renderSection(
           catHasMultipleSections ? `${category.toUpperCase()} - Other Works` : '',
           other,
-          globalIndex
+          0
         );
       }
 
@@ -367,34 +365,34 @@ export async function renderExcel(
     const hasMultipleSections = activeSections.length > 1;
 
     if (r1Works.length > 0) {
-      globalIndex = renderSection(
+      renderSection(
         'R1 (With Work Order)',
         r1Works,
-        globalIndex,
+        0,
         hasMultipleSections ? 'R1 TOTAL CONSULTANCY VALUE' : undefined
       );
     }
     if (r2Works.length > 0) {
-      globalIndex = renderSection(
+      renderSection(
         'R2 (Under Approval)',
         r2Works,
-        globalIndex,
+        0,
         hasMultipleSections ? 'R2 TOTAL CONSULTANCY VALUE' : undefined
       );
     }
     if (pipelineWorks.length > 0) {
-      globalIndex = renderSection(
+      renderSection(
         'Pipeline Works',
         pipelineWorks,
-        globalIndex,
+        0,
         hasMultipleSections ? 'PIPELINE TOTAL CONSULTANCY VALUE' : undefined
       );
     }
     if (otherWorks.length > 0) {
-      globalIndex = renderSection(
+      renderSection(
         reports.length === otherWorks.length ? '' : 'Other Works',
         otherWorks,
-        globalIndex,
+        0,
         hasMultipleSections ? 'OTHER WORKS TOTAL CONSULTANCY VALUE' : undefined
       );
     }

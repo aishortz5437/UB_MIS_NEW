@@ -10,7 +10,13 @@ export function PWAPrompt() {
     updateServiceWorker,
   } = useRegisterSW({
     onRegistered(r) {
-      // Optional: console.log('SW Registered: ', r);
+      if (r) {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            r.update().catch(() => {});
+          }
+        });
+      }
     },
     onRegisterError(error) {
       console.error('SW registration error', error);
@@ -24,6 +30,12 @@ export function PWAPrompt() {
   const [isIOSPromptVisible, setIsIOSPromptVisible] = useState(false);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [isAppInstalled, setIsAppInstalled] = useState(false);
+
+  useEffect(() => {
+    if (needRefresh) {
+      updateServiceWorker(true);
+    }
+  }, [needRefresh, updateServiceWorker]);
 
   useEffect(() => {
     // Detect if already installed (standalone mode)

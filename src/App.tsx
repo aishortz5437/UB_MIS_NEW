@@ -46,6 +46,8 @@ import CompletedWorksView from './pages/CompletedWorksView';
 import PipelineView from './pages/Pipeline';
 import ReportsView from './pages/ReportsView';
 import TravelEmployeeDashboard from './pages/Travel/EmployeeDashboard';
+import TravelLedgerPage from './pages/Travel/LedgerPage';
+import Profile from './pages/Profile';
 import TravelRequisitionForm from './pages/Travel/RequisitionForm';
 import ExpenseRegister from './pages/Travel/ExpenseRegister';
 import TravelApprovals from './pages/Travel/Approvals';
@@ -139,7 +141,7 @@ const AppRoutes = () => {
       } />
 
       <Route path="/reports" element={
-        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator']}>
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer']}>
           <ReportsView />
         </ProtectedRoute>
       } />
@@ -270,6 +272,16 @@ const AppRoutes = () => {
       <Route path="/travel" element={
         <ProtectedRoute>
           <TravelEmployeeDashboard />
+        </ProtectedRoute>
+      } />
+      <Route path="/travel/ledger" element={
+        <ProtectedRoute>
+          <TravelLedgerPage />
+        </ProtectedRoute>
+      } />
+      <Route path="/profile" element={
+        <ProtectedRoute>
+          <Profile />
         </ProtectedRoute>
       } />
       <Route path="/travel/new" element={

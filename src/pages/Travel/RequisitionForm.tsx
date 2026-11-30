@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
+import { ArrowLeft, Calculator, MapPin, User } from 'lucide-react';
 
 export default function RequisitionForm() {
   const { id } = useParams();
@@ -248,133 +249,339 @@ export default function RequisitionForm() {
   const totalEstimated = calculateTotal();
 
   if (fetching) {
-    return <AppLayout><div className="p-8 text-center animate-pulse">Loading...</div></AppLayout>;
+    return (
+      <AppLayout>
+        <div className="p-8 text-center text-muted-foreground animate-pulse">
+          Loading requisition details...
+        </div>
+      </AppLayout>
+    );
   }
 
   return (
     <AppLayout>
-      <div className="w-full px-6 py-6 animate-in fade-in zoom-in duration-300">
-        <Card className="shadow-lg border-t-4 border-t-primary">
-          <CardHeader>
-            <CardTitle className="text-2xl">Travel Requisition Form</CardTitle>
-            <CardDescription>Submit a detailed request for an upcoming trip.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-8">
-              
-              {/* Employee Details Section */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold border-b pb-2">Employee Details</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Employee Name</Label>
-                    <Input id="name" name="name" value={employeeDetails.name} onChange={handleEmpChange} readOnly={role !== 'Admin'} className={role !== 'Admin' ? "bg-muted/50" : ""} />
+      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-in fade-in duration-300">
+        {/* Top Bar */}
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => navigate(-1)}
+              className="shrink-0"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                {id ? 'Revise Travel Requisition' : 'New Travel Requisition'}
+              </h1>
+              <p className="text-sm text-muted-foreground">
+                Fill in your trip details and estimated expenses for approval.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+          {/* Left Column: Main Form Sections */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Employee Details */}
+            <Card className="shadow-sm">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <User className="h-4 w-4 text-primary" />
+                  <CardTitle className="text-base">Employee Details</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="name" className="text-xs text-muted-foreground">
+                    Employee Name
+                  </Label>
+                  <Input
+                    id="name"
+                    name="name"
+                    value={employeeDetails.name}
+                    onChange={handleEmpChange}
+                    readOnly={role !== 'Admin'}
+                    className={role !== 'Admin' ? 'bg-muted/50' : ''}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="emp_id_string" className="text-xs text-muted-foreground">
+                    Employee ID
+                  </Label>
+                  <Input
+                    id="emp_id_string"
+                    name="emp_id_string"
+                    value={employeeDetails.emp_id_string || ''}
+                    onChange={handleEmpChange}
+                    onBlur={handleEmpIdBlur}
+                    readOnly={role !== 'Admin'}
+                    className={role !== 'Admin' ? 'bg-muted/50 font-mono' : 'font-mono'}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="designation" className="text-xs text-muted-foreground">
+                    Designation
+                  </Label>
+                  <Input
+                    id="designation"
+                    name="designation"
+                    value={employeeDetails.designation}
+                    onChange={handleEmpChange}
+                    placeholder="e.g. Junior Engineer"
+                    readOnly={role !== 'Admin'}
+                    className={role !== 'Admin' ? 'bg-muted/50' : ''}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="department" className="text-xs text-muted-foreground">
+                    Department
+                  </Label>
+                  <Input
+                    id="department"
+                    name="department"
+                    value={employeeDetails.department}
+                    onChange={handleEmpChange}
+                    placeholder="e.g. Engineering"
+                    readOnly={role !== 'Admin'}
+                    className={role !== 'Admin' ? 'bg-muted/50' : ''}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="division" className="text-xs text-muted-foreground">
+                    Division / Project Name
+                  </Label>
+                  <Input
+                    id="division"
+                    name="division"
+                    value={employeeDetails.division}
+                    onChange={handleEmpChange}
+                    placeholder="e.g. Road Construction Project A"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Trip & Schedule */}
+            <Card className="shadow-sm">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-primary" />
+                  <CardTitle className="text-base">Trip & Schedule</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="travel_from">Travel From *</Label>
+                  <Input
+                    id="travel_from"
+                    name="travel_from"
+                    required
+                    value={formData.travel_from}
+                    onChange={handleChange}
+                    placeholder="Origin City, State"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="travel_to">Travel To *</Label>
+                  <Input
+                    id="travel_to"
+                    name="travel_to"
+                    required
+                    value={formData.travel_to}
+                    onChange={handleChange}
+                    placeholder="Destination City, State"
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="purpose">Travel Purpose *</Label>
+                  <Input
+                    id="purpose"
+                    name="purpose"
+                    required
+                    value={formData.purpose}
+                    onChange={handleChange}
+                    placeholder="e.g. Site Inspection and Client Meeting"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="start_date">Departure Date *</Label>
+                  <Input
+                    type="date"
+                    id="start_date"
+                    name="start_date"
+                    required
+                    value={formData.start_date}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="end_date">Expected Return Date *</Label>
+                  <Input
+                    type="date"
+                    id="end_date"
+                    name="end_date"
+                    required
+                    value={formData.end_date}
+                    onChange={handleChange}
+                  />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor="duration">Duration (auto-calculated)</Label>
+                  <Input
+                    id="duration"
+                    name="duration"
+                    value={formData.duration}
+                    onChange={handleChange}
+                    placeholder="e.g. 3 Days, 2 Nights"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Estimated Expenses */}
+            <Card className="shadow-sm">
+              <CardHeader className="pb-3">
+                <div className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-primary" />
+                  <CardTitle className="text-base">Estimated Expenses</CardTitle>
+                </div>
+                <CardDescription>
+                  Enter expected costs per category (leave blank if not applicable).
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {[
+                  { id: 'expense_transport', label: 'Bus / Train' },
+                  { id: 'expense_local', label: 'Local Conveyance' },
+                  { id: 'expense_food', label: 'Food & Meals' },
+                  { id: 'expense_driver', label: 'Driver Charge' },
+                  { id: 'expense_accommodation', label: 'Accommodation' },
+                  { id: 'expense_misc', label: 'Miscellaneous' },
+                ].map((field) => (
+                  <div key={field.id} className="space-y-1.5">
+                    <Label htmlFor={field.id} className="text-xs font-medium">
+                      {field.label}
+                    </Label>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                        ₹
+                      </span>
+                      <Input
+                        type="number"
+                        id={field.id}
+                        name={field.id}
+                        min="0"
+                        step="0.01"
+                        value={formData[field.id as keyof typeof formData]}
+                        onChange={handleChange}
+                        placeholder="0.00"
+                        className="pl-7"
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="emp_id_string">Employee ID</Label>
-                    <Input id="emp_id_string" name="emp_id_string" value={employeeDetails.emp_id_string || ''} onChange={handleEmpChange} onBlur={handleEmpIdBlur} readOnly={role !== 'Admin'} className={role !== 'Admin' ? "bg-muted/50 font-mono" : "font-mono"} />
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Right Column: Sticky Summary & Submit */}
+          <div className="lg:sticky lg:top-6 space-y-6">
+            <Card className="shadow-sm border-t-4 border-t-primary">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Estimate & Advance</CardTitle>
+                <CardDescription>Review totals before submitting.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div className="p-4 rounded-xl bg-muted/60 space-y-1">
+                  <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                    Total Estimated Cost
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="designation">Designation</Label>
-                    <Input id="designation" name="designation" value={employeeDetails.designation} onChange={handleEmpChange} placeholder="e.g. Junior Engineer" readOnly={role !== 'Admin'} className={role !== 'Admin' ? "bg-muted/50" : ""} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="department">Department</Label>
-                    <Input id="department" name="department" value={employeeDetails.department} onChange={handleEmpChange} placeholder="e.g. Engineering" readOnly={role !== 'Admin'} className={role !== 'Admin' ? "bg-muted/50" : ""} />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="division">Division / Project Name</Label>
-                    <Input id="division" name="division" value={employeeDetails.division} onChange={handleEmpChange} placeholder="e.g. Road Construction Project A" />
+                  <div className="text-2xl font-bold text-primary">
+                    ₹{totalEstimated.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
                 </div>
-              </div>
 
-              {/* Travel Details Section */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold border-b pb-2">Travel Details</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="travel_from">Travel From</Label>
-                    <Input id="travel_from" name="travel_from" required value={formData.travel_from} onChange={handleChange} placeholder="City, State" />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="advance_required" className="text-emerald-700 font-semibold">
+                      Advance Required *
+                    </Label>
+                    {totalEstimated > 0 && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-xs text-primary"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            advance_required: String(totalEstimated),
+                          }))
+                        }
+                      >
+                        Match Total
+                      </Button>
+                    )}
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="travel_to">Travel To</Label>
-                    <Input id="travel_to" name="travel_to" required value={formData.travel_to} onChange={handleChange} placeholder="City, State" />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="purpose">Travel Purpose</Label>
-                    <Input id="purpose" name="purpose" required value={formData.purpose} onChange={handleChange} placeholder="e.g. Site Inspection and Client Meeting" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="start_date">Departure Date</Label>
-                    <Input type="date" id="start_date" name="start_date" required value={formData.start_date} onChange={handleChange} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="end_date">Expected Return Date</Label>
-                    <Input type="date" id="end_date" name="end_date" required value={formData.end_date} onChange={handleChange} />
-                  </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label htmlFor="duration">Travel Duration (e.g. 3 Days, 2 Nights)</Label>
-                    <Input id="duration" name="duration" value={formData.duration} onChange={handleChange} placeholder="3 Days" />
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-emerald-700 font-medium">
+                      ₹
+                    </span>
+                    <Input
+                      type="number"
+                      id="advance_required"
+                      name="advance_required"
+                      required
+                      min="0"
+                      step="0.01"
+                      value={formData.advance_required}
+                      onChange={handleChange}
+                      placeholder="0.00"
+                      className="pl-7 border-emerald-500/40 focus-visible:ring-emerald-500 font-semibold"
+                    />
                   </div>
                 </div>
-              </div>
-              
-              {/* Estimated Expenses Section */}
-              <div className="space-y-4">
-                <h3 className="text-lg font-semibold border-b pb-2">Estimated Expenses</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="expense_transport">Bus / Train (₹)</Label>
-                    <Input type="number" id="expense_transport" name="expense_transport" min="0" step="0.01" value={formData.expense_transport} onChange={handleChange} placeholder="0.00" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expense_local">Local Conveyance (Auto/Taxi) (₹)</Label>
-                    <Input type="number" id="expense_local" name="expense_local" min="0" step="0.01" value={formData.expense_local} onChange={handleChange} placeholder="0.00" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expense_food">Food Expenses (₹)</Label>
-                    <Input type="number" id="expense_food" name="expense_food" min="0" step="0.01" value={formData.expense_food} onChange={handleChange} placeholder="0.00" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expense_driver">Driver Charge (₹)</Label>
-                    <Input type="number" id="expense_driver" name="expense_driver" min="0" step="0.01" value={formData.expense_driver} onChange={handleChange} placeholder="0.00" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expense_accommodation">Accommodation (₹)</Label>
-                    <Input type="number" id="expense_accommodation" name="expense_accommodation" min="0" step="0.01" value={formData.expense_accommodation} onChange={handleChange} placeholder="0.00" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="expense_misc">Miscellaneous (₹)</Label>
-                    <Input type="number" id="expense_misc" name="expense_misc" min="0" step="0.01" value={formData.expense_misc} onChange={handleChange} placeholder="0.00" />
-                  </div>
-                  
-                  <div className="space-y-2 md:col-span-2 p-4 bg-muted rounded-lg flex justify-between items-center mt-2">
-                    <span className="font-semibold">Total Estimated Expense:</span>
-                    <span className="text-xl font-bold text-primary">₹{totalEstimated.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
-                  </div>
-                  
-                  <div className="space-y-2 md:col-span-2 mt-2">
-                    <Label htmlFor="advance_required" className="text-emerald-600 font-semibold">Advance Required (₹)</Label>
-                    <Input type="number" id="advance_required" name="advance_required" required min="0" step="0.01" value={formData.advance_required} onChange={handleChange} placeholder="0.00" className="border-emerald-200 focus:ring-emerald-500" />
-                  </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="remarks">Additional Remarks</Label>
+                  <Textarea
+                    id="remarks"
+                    name="remarks"
+                    rows={3}
+                    value={formData.remarks}
+                    onChange={handleChange}
+                    placeholder="Any specific requirements or notes..."
+                  />
                 </div>
-              </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="remarks">Additional Remarks</Label>
-                <Textarea id="remarks" name="remarks" rows={3} value={formData.remarks} onChange={handleChange} placeholder="Any specific requirements or notes..." />
-              </div>
-
-              <div className="flex justify-end space-x-4 pt-6 border-t">
-                <Button type="button" variant="outline" onClick={() => navigate(-1)}>Cancel</Button>
-                <Button type="submit" disabled={loading} className="shadow-md hover:shadow-lg transition-all px-8">
-                  {loading ? (id ? 'Updating...' : 'Submitting...') : (id ? 'Save Changes' : 'Submit Requisition')}
-                </Button>
-              </div>
-            </form>
-          </CardContent>
-        </Card>
+                <div className="flex flex-col gap-2 pt-2">
+                  <Button type="submit" disabled={loading} className="w-full shadow-sm">
+                    {loading
+                      ? id
+                        ? 'Updating...'
+                        : 'Submitting...'
+                      : id
+                      ? 'Save & Resubmit'
+                      : 'Submit Requisition'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => navigate(-1)}
+                    className="w-full"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </form>
       </div>
     </AppLayout>
   );
