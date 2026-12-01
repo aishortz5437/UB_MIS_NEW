@@ -25,7 +25,9 @@ interface AuthContextType {
   profile: Profile | null;
   role: AppRole | null;
   permissions: string[];
-  isDirector: boolean; // Helper to check for Director/Asst Director quickly
+  isDirector: boolean; // Helper to check for leadership/super-user access
+  isManagingDirector: boolean; // Can assign/customize individual user powers
+  isDeveloper: boolean; // System super-power
   hasPermission: (permission: string) => boolean;
   loading: boolean; // Only tracks auth session bootstrap
   isPasswordRecovery: boolean; // True when session originated from a valid recovery link
@@ -47,8 +49,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const navigate = useNavigate();
 
-  // Helper: Derived state for Director-level access
-  const isDirector = role === 'Director' || role === 'Assistant Director';
+  // Helper: Derived state for leadership & super-user access
+  const isDeveloper = role === 'Developer';
+  const isManagingDirector =
+    isDeveloper || role === 'Managing Director' || role === 'Director';
+  const isDirector =
+    isManagingDirector ||
+    role === 'Executive Director' ||
+    role === 'Assistant Director';
 
   // Helper: Check if user has a specific permission or is a Director
   const hasPermission = (permission: string) => {
@@ -208,6 +216,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role,
       permissions,
       isDirector,
+      isManagingDirector,
+      isDeveloper,
       hasPermission,
       loading,
       isPasswordRecovery,

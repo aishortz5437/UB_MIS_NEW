@@ -32,7 +32,7 @@ interface ProfileForm {
 }
 
 export default function Profile() {
-  const { user, role } = useAuth();
+  const { user, role, refreshRole } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [loading, setLoading] = useState(true);
@@ -114,19 +114,69 @@ export default function Profile() {
       toast.error('Please select an image file');
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error('Image must be smaller than 2MB');
-      return;
+
+    async function compressAvatarToMax15KB(file: File): Promise<Blob> {
+  const MAX_BYTES = 15 * 1024;
+  const img = new Image();
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('Failed to load image'));
+      img.src = objectUrl;
+    });
+
+    const sizes = [256, 192, 144, 112];
+    const qualities = [0.8, 0.65, 0.5, 0.35, 0.25];
+
+    for (const dim of sizes) {
+      const canvas = document.createElement('canvas');
+      const scale = Math.min(dim / img.width, dim / img.height, 1);
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas not supported');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      for (const q of qualities) {
+        const blob = await new Promise<Blob | null>((res) =>
+          canvas.toBlob(res, 'image/webp', q)
+        );
+        if (blob && blob.size <= MAX_BYTES) {
+          return blob;
+        }
+      }
     }
+
+    // Fallback: smallest size at lowest quality
+    const canvas = document.createElement('canvas');
+    canvas.width = 96;
+    canvas.height = 96;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas not supported');
+    ctx.drawImage(img, 0, 0, 96, 96);
+    const fallback = await new Promise<Blob | null>((res) =>
+      canvas.toBlob(res, 'image/jpeg', 0.3)
+    );
+    if (!fallback) throw new Error('Failed to compress image');
+    return fallback;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
     setUploading(true);
     try {
-      const ext = file.name.split('.').pop() || 'png';
+      const compressedBlob = await compressAvatarToMax15KB(file);
+      const ext = compressedBlob.type === 'image/webp' ? 'webp' : 'jpg';
       const filePath = `${user.id}/avatar.${ext}`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
-        .upload(filePath, file, { upsert: true });
+        .upload(filePath, compressedBlob, {
+          upsert: true,
+          contentType: compressedBlob.type,
+        });
 
       if (uploadError) throw uploadError;
 
@@ -141,7 +191,8 @@ export default function Profile() {
       if (updateError) throw updateError;
 
       setForm((prev) => ({ ...prev, avatar_url: publicUrl }));
-      toast.success('Avatar updated');
+      await refreshRole();
+      toast.success(`Avatar updated (${(compressedBlob.size / 1024).toFixed(1)} KB)`);
     } catch (err: unknown) {
       toast.error(
         err instanceof Error
@@ -165,15 +216,34 @@ export default function Profile() {
         designation: form.designation.trim(),
         department: form.department.trim(),
       };
-      if (role === 'Admin') {
+      if (
+        role === 'Admin' ||
+        role === 'Managing Director' ||
+        role === 'Developer' ||
+        role === 'Director'
+      ) {
         payload.employee_id = form.employee_id.trim();
       }
 
-      const { error } = await supabase.from('profiles').update(payload).eq('id', user.id);
+      const { data: updatedRows, error } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', user.id)
+        .select('id');
       if (error) throw error;
+      if (!updatedRows || updatedRows.length === 0) {
+        throw new Error(
+          'Profile update blocked by database permissions (RLS). Please run the profiles UPDATE migration in Supabase.'
+        );
+      }
+      await refreshRole();
       toast.success('Profile saved successfully');
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : 'Failed to save profile');
+      const msg =
+        err instanceof Error
+          ? err.message
+          : (err as { message?: string })?.message || 'Failed to save profile';
+      toast.error(msg);
     } finally {
       setSaving(false);
     }

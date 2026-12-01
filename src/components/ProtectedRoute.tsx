@@ -10,7 +10,7 @@ interface ProtectedRouteProps {
 }
 
 export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) => {
-  const { user, role, loading } = useAuth();
+  const { user, role, isDirector, loading } = useAuth();
   const location = useLocation();
 
   // 1. SHOW LOADING SCREEN
@@ -35,8 +35,13 @@ export const ProtectedRoute = ({ children, requiredRole }: ProtectedRouteProps) 
     return <PendingApproval />;
   }
 
-  // 4. CHECK ROLE PERMISSION (RBAC)
-  if (requiredRole && role && !requiredRole.includes(role)) {
+  const hasAdminEquivalentRole =
+    !!role &&
+    ['Manager (Admin)', 'Manager (IT)', 'Executive Assistant', 'HR & Administration'].includes(role) &&
+    !!requiredRole?.includes('Admin');
+
+  // 4. CHECK ROLE PERMISSION (RBAC) — Developer & Leadership bypass route restrictions
+  if (requiredRole && role && !isDirector && !hasAdminEquivalentRole && !requiredRole.includes(role)) {
     return <AccessDenied />;
   }
 

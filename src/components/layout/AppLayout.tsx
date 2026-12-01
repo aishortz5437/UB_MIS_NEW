@@ -2,6 +2,7 @@ import { ReactNode, useState, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { AppSidebar, AppSidebarContent } from './AppSidebar';
+import { CompletedWorkBanner } from '@/components/notifications/CompletedWorkBanner';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 
@@ -34,6 +35,7 @@ export function AppLayout({ children }: AppLayoutProps) {
       </div>
       <AppSidebar />
       <main className="pl-0 md:pl-64 pt-0 w-full flex-1 flex flex-col min-w-0">
+        <CompletedWorkBanner />
         <div className="min-h-screen w-full flex flex-col flex-1">
           {children}
         </div>

@@ -17,6 +17,7 @@ export default function RequisitionForm() {
   const { user, role } = useAuth();
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(!!id);
+  const [reqType, setReqType] = useState<'travel' | 'general'>('travel');
   const [resubmittingRejected, setResubmittingRejected] = useState(false);
   const [employeeDetails, setEmployeeDetails] = useState({ name: '', id: '', emp_id_string: '', designation: '', department: '', division: '' });
 
@@ -179,7 +180,7 @@ export default function RequisitionForm() {
     e.preventDefault();
     if (!user) return;
 
-    if (formData.end_date < formData.start_date) {
+    if (reqType === 'travel' && formData.end_date < formData.start_date) {
       toast.error('Expected return date must be on or after the departure date');
       return;
     }
@@ -206,12 +207,12 @@ export default function RequisitionForm() {
         department: employeeDetails.department,
         designation: employeeDetails.designation,
         division_project: employeeDetails.division,
-        travel_from: formData.travel_from,
-        travel_to: formData.travel_to,
+        travel_from: reqType === 'general' ? 'Office' : formData.travel_from,
+        travel_to: reqType === 'general' ? 'General / Official' : formData.travel_to,
         purpose: formData.purpose,
-        duration: formData.duration,
+        duration: reqType === 'general' ? '1 Day' : formData.duration,
         start_date: formData.start_date,
-        end_date: formData.end_date,
+        end_date: reqType === 'general' ? formData.start_date : formData.end_date,
         expense_transport: Number(formData.expense_transport) || 0,
         expense_local: Number(formData.expense_local) || 0,
         expense_food: Number(formData.expense_food) || 0,
@@ -375,6 +376,29 @@ export default function RequisitionForm() {
                 </div>
               </CardHeader>
               <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label>Requisition Type</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button
+                      type="button"
+                      variant={reqType === 'travel' ? 'default' : 'outline'}
+                      className="h-9 text-xs"
+                      onClick={() => setReqType('travel')}
+                    >
+                      Travel Requisition
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={reqType === 'general' ? 'default' : 'outline'}
+                      className="h-9 text-xs"
+                      onClick={() => setReqType('general')}
+                    >
+                      General / Official (Bonds, Fees)
+                    </Button>
+                  </div>
+                </div>
+                {reqType === 'travel' && (
+                  <>
                 <div className="space-y-1.5">
                   <Label htmlFor="travel_from">Travel From *</Label>
                   <Input
@@ -397,19 +421,29 @@ export default function RequisitionForm() {
                     placeholder="Destination City, State"
                   />
                 </div>
+                  </>
+                )}
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="purpose">Travel Purpose *</Label>
+                  <Label htmlFor="purpose">
+                    {reqType === 'general' ? 'Purpose / Item *' : 'Travel Purpose *'}
+                  </Label>
                   <Input
                     id="purpose"
                     name="purpose"
                     required
                     value={formData.purpose}
                     onChange={handleChange}
-                    placeholder="e.g. Site Inspection and Client Meeting"
+                    placeholder={
+                      reqType === 'general'
+                        ? 'e.g. Sign in Bonds (₹3,600), Official Fees'
+                        : 'e.g. Site Inspection and Client Meeting'
+                    }
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="start_date">Departure Date *</Label>
+                  <Label htmlFor="start_date">
+                    {reqType === 'general' ? 'Date Needed *' : 'Departure Date *'}
+                  </Label>
                   <Input
                     type="date"
                     id="start_date"
@@ -419,6 +453,7 @@ export default function RequisitionForm() {
                     onChange={handleChange}
                   />
                 </div>
+                {reqType === 'travel' && (
                 <div className="space-y-1.5">
                   <Label htmlFor="end_date">Expected Return Date *</Label>
                   <Input
@@ -430,6 +465,7 @@ export default function RequisitionForm() {
                     onChange={handleChange}
                   />
                 </div>
+                )}
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="duration">Duration (auto-calculated)</Label>
                   <Input

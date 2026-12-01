@@ -312,7 +312,7 @@ const AppRoutes = () => {
       } />
 
       <Route path="/finance" element={
-        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin']}>
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer']}>
           <FinancialDashboard />
         </ProtectedRoute>
       } />

@@ -1,12 +1,20 @@
 export type WorkStatus = 'Pipeline' | 'Running R1' | 'Running R2' | 'Completed C1' | 'Completed C2' | 'Completed C1*';
 export type WorkPriority = 'High' | 'Medium' | 'Low';
 export type AppRole =
-  | 'Director'
+  | 'Developer'
+  | 'Managing Director'
+  | 'Executive Director'
   | 'Assistant Director'
-  | 'Admin'
+  | 'Manager (Admin)'
+  | 'Manager (IT)'
+  | 'Executive Assistant'
+  | 'HR & Administration'
   | 'Co-ordinator'
   | 'Junior Engineer'
-  | 'Pending';
+  | 'Pending'
+  // Legacy aliases kept for backward compatibility during migration
+  | 'Director'
+  | 'Admin';
 
 
 export interface Division {

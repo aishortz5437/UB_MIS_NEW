@@ -110,7 +110,11 @@ export default function Approvals() {
       toast.success(`Requisition ${action.toLowerCase()}d successfully`);
       await fetchRequisitions();
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : 'Action failed');
+      const msg =
+        error instanceof Error
+          ? error.message
+          : (error as { message?: string })?.message || 'Action failed';
+      toast.error(msg);
     }
   };
 
@@ -159,7 +163,44 @@ export default function Approvals() {
             No requisitions pending your approval.
           </div>
         ) : (
-              <div className="rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden">
+              <>
+              {/* Mobile Card View */}
+              <div className="md:hidden space-y-3">
+                {requisitions.map((req) => (
+                  <div key={req.id} className="rounded-xl border border-border/50 bg-card p-4 shadow-sm space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-foreground truncate">{req.profiles?.full_name || 'Unknown'}</div>
+                        <div className="text-xs font-medium text-foreground/80 mt-0.5">{req.purpose}</div>
+                        <div className="text-xs text-muted-foreground">{req.travel_to}</div>
+                      </div>
+                      <span className="font-bold text-xs text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-100 shrink-0">
+                        ₹{req.advance_required.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground flex items-center justify-between">
+                      <span>{format(new Date(req.start_date), 'MMM d')} - {format(new Date(req.end_date), 'MMM d, yy')}</span>
+                      {req.duration && <span>{req.duration}</span>}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button size="sm" variant="outline" className="flex-1 h-8 bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100 hover:text-emerald-700" onClick={() => handleAction(req.id, 'Approve')}>
+                        <Check className="h-4 w-4 mr-1" /> Approve
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-8" asChild>
+                        <Link to={`/travel/edit/${req.id}`}>
+                          <Edit className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-8 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleAction(req.id, 'Reject')}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50 transition-none hover:bg-muted/50">
@@ -209,6 +250,7 @@ export default function Approvals() {
                   </TableBody>
                 </Table>
               </div>
+              </>
         )}
 
         {/* SETTLEMENTS SECTION */}
@@ -229,7 +271,44 @@ export default function Approvals() {
             No settlements pending your approval.
           </div>
         ) : (
-              <div className="rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden">
+              <>
+              {/* Mobile Card View */}
+              <div className="md:hidden space-y-3">
+                {requisitions.map((req) => (
+                  <div key={req.id} className="rounded-xl border border-border/50 bg-card p-4 shadow-sm space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-foreground truncate">{req.profiles?.full_name || 'Unknown'}</div>
+                        <div className="text-xs font-medium text-foreground/80 mt-0.5">{req.purpose}</div>
+                        <div className="text-xs text-muted-foreground">{req.travel_to}</div>
+                      </div>
+                      <span className="font-bold text-xs text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-100 shrink-0">
+                        ₹{req.advance_required.toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="text-xs text-muted-foreground flex items-center justify-between">
+                      <span>{format(new Date(req.start_date), 'MMM d')} - {format(new Date(req.end_date), 'MMM d, yy')}</span>
+                      {req.duration && <span>{req.duration}</span>}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button size="sm" variant="outline" className="flex-1 h-8 bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100 hover:text-emerald-700" onClick={() => handleAction(req.id, 'Approve')}>
+                        <Check className="h-4 w-4 mr-1" /> Approve
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-8" asChild>
+                        <Link to={`/travel/edit/${req.id}`}>
+                          <Edit className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                      <Button size="sm" variant="outline" className="h-8 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleAction(req.id, 'Reject')}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table View */}
+              <div className="hidden md:block rounded-xl border border-border/50 bg-card shadow-sm overflow-hidden">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50 transition-none hover:bg-muted/50">
@@ -287,6 +366,7 @@ export default function Approvals() {
                   </TableBody>
                 </Table>
               </div>
+              </>
             )}
       </div>
     </AppLayout>

@@ -34,7 +34,7 @@ const navigation = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
   { name: 'Works', href: '/works', icon: Briefcase, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
   { name: 'User Management', href: '/employees', icon: Users, access: ['Director', 'Assistant Director'] },
-  { name: 'Financials', href: '/finance', icon: Landmark, access: ['Director', 'Assistant Director', 'Admin'] },
+  { name: 'Financials', href: '/finance', icon: Landmark, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
   { name: 'Hierarchy', href: '/hierarchy', icon: Building2, access: ['Director', 'Assistant Director', 'Junior Engineer'] },
   { name: 'Reports', href: '/reports', icon: FileSpreadsheet, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
   { name: 'Travel Management', href: '/travel', icon: Wallet, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer', 'Manager', 'HOD', 'Engineer', 'Intern', 'Pending'] },
@@ -74,7 +74,16 @@ function AppSidebarContent() {
 
   const checkAccess = (allowedRoles: string[]) => {
     if (isDirector) return true;
-    return role ? allowedRoles.includes(role) : false;
+    if (!role) return false;
+    if (allowedRoles.includes(role)) return true;
+    // Map new management/HR roles to Admin-level navigation access
+    if (
+      ['Manager (Admin)', 'Manager (IT)', 'Executive Assistant', 'HR & Administration'].includes(role) &&
+      allowedRoles.includes('Admin')
+    ) {
+      return true;
+    }
+    return false;
   };
 
   return (
@@ -120,8 +129,34 @@ function AppSidebarContent() {
                 {item.name}
               </Link>
 
-              {/* Add Work Collapsible — rendered right after Works */}
-              {item.name === 'Works' && (isDirector || role === 'Admin' || role === 'Co-ordinator') && (
+              {/* Add Work & Invoice Generation — flat links for Admin-level roles, collapsible for others */}
+              {item.name === 'Works' && checkAccess(['Admin', 'Co-ordinator']) && (
+                role && ['Admin', 'Manager (Admin)', 'Manager (IT)', 'Executive Assistant', 'HR & Administration'].includes(role) ? (
+                  <div className="space-y-1">
+                    {[...addWorkSubItems, ...invoiceGenSubItems].map((subItem) => {
+                      const isSubActive = location.pathname === subItem.href;
+                      return (
+                        <Link
+                          key={subItem.name}
+                          to={subItem.href}
+                          className={cn(
+                            'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                            isSubActive
+                              ? 'bg-sidebar-accent text-sidebar-accent-foreground shadow-sm'
+                              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground'
+                          )}
+                        >
+                          {isSubActive && (
+                            <div className="absolute left-0 top-1/2 -translate-y-1/2 h-6 w-[3px] rounded-r-full bg-sidebar-primary" />
+                          )}
+                          <subItem.icon className={cn('h-5 w-5 transition-colors', subItem.color)} />
+                          {subItem.name}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                ) : (
+                <>
                 <Collapsible open={addWorkOpen} onOpenChange={setAddWorkOpen}>
                   <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-all duration-200">
                     <span className="flex items-center gap-3">
@@ -156,10 +191,9 @@ function AppSidebarContent() {
                     })}
                   </CollapsibleContent>
                 </Collapsible>
-              )}
 
               {/* Invoice Generation Collapsible — rendered right after Add Work */}
-              {item.name === 'Works' && (isDirector || role === 'Admin' || role === 'Co-ordinator') && (
+              {item.name === 'Works' && (isDirector || role === 'Co-ordinator') && (
                 <Collapsible open={invoiceGenOpen} onOpenChange={setInvoiceGenOpen}>
                   <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-all duration-200">
                     <span className="flex items-center gap-3">
@@ -194,6 +228,9 @@ function AppSidebarContent() {
                     })}
                   </CollapsibleContent>
                 </Collapsible>
+              )}
+                </>
+                )
               )}
 
               {/* Travel Management flat links — rendered right after Travel Management */}
@@ -294,14 +331,27 @@ function AppSidebarContent() {
           <Link
             to="/profile"
             title="Open My Profile"
-            className="min-w-0 flex-1 rounded-lg px-2 py-1 hover:bg-sidebar-accent/60 transition-colors"
+            className="min-w-0 flex-1 rounded-lg px-2 py-1 hover:bg-sidebar-accent/60 transition-colors flex items-center gap-2.5"
           >
-            <p className="truncate text-sm font-semibold font-heading">
-              {profile?.full_name || 'User'}
-            </p>
-            <p className="truncate text-[10px] text-sidebar-foreground/50 uppercase tracking-widest font-bold">
-              {role || 'Staff'}
-            </p>
+            {(profile as any)?.avatar_url ? (
+              <img
+                src={(profile as any).avatar_url}
+                alt={profile?.full_name || 'Avatar'}
+                className="h-8 w-8 rounded-full object-cover shrink-0 border border-sidebar-border"
+              />
+            ) : (
+              <div className="h-8 w-8 rounded-full bg-sidebar-accent text-sidebar-foreground font-semibold text-xs flex items-center justify-center shrink-0">
+                {(profile?.full_name || 'U').slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold font-heading">
+                {profile?.full_name || 'User'}
+              </p>
+              <p className="truncate text-[10px] text-sidebar-foreground/50 uppercase tracking-widest font-bold">
+                {role || 'Staff'}
+              </p>
+            </div>
           </Link>
           <button
             onClick={signOut}

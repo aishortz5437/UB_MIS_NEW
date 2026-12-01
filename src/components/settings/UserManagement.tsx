@@ -1,490 +1,796 @@
-import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-    MoreHorizontal,
-    ShieldAlert,
-    Search,
-    Loader2,
-    CheckCircle2,
-    Trash2,
-    ShieldCheck,
-    Lock,
-    Pencil,
-    UserCog
-} from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useAuth } from '@/hooks/useAuth';
+import { toast } from 'sonner';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent } from '@/components/ui/card';
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-    DropdownMenuSub,
-    DropdownMenuSubTrigger,
-    DropdownMenuSubContent,
-    DropdownMenuRadioGroup,
-    DropdownMenuRadioItem,
-} from '@/components/ui/dropdown-menu';
+  MoreHorizontal,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  UserCog,
+  CheckCircle2,
+  Trash2,
+  Users,
+  Clock,
+  Crown,
+  Wrench,
+  Loader2,
+} from 'lucide-react';
 
-import { useToast } from '@/hooks/use-toast';
-import { getReadableError } from '@/lib/errorHandler';
-import { useAuth } from '@/hooks/useAuth';
-
-// Define the shape of our data based on the SQL View
 interface UserData {
-    user_id: string;
-    full_name: string;
-    email: string;
-    role: string;
-    avatar_url: string | null;
-    last_sign_in_at: string | null;
-    created_at: string;
-    permissions: string[];
-    employee_id?: string;
-    designation?: string;
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  employee_id?: string | null;
+  designation?: string | null;
+  created_at: string;
+  permissions: string[];
 }
 
 const AVAILABLE_ROLES = [
-    'Director',
-    'Assistant Director',
-    'Admin',
-    'Co-ordinator',
-    'Junior Engineer'
+  'Managing Director',
+  'Executive Director',
+  'Assistant Director',
+  'Manager (Admin)',
+  'Manager (IT)',
+  'Executive Assistant',
+  'HR & Administration',
+  'Co-ordinator',
+  'Junior Engineer',
+  'Developer',
+  'Director',
+  'Admin',
 ];
 
-// Maps the clean UI display names to the underlying Postgres ENUM values
 const DB_ROLE_MAP: Record<string, string> = {
-    'Director': 'Director',
-    'Assistant Director': 'Assistant Director',
-    'Admin': 'Admin',
-    'Co-ordinator': 'Co-ordinator',
-    'Junior Engineer': 'Junior Engineer',
-    'Junior engineer': 'Junior Engineer',
-    'Pending': 'Pending'
+  Developer: 'Developer',
+  'Managing Director': 'Managing Director',
+  'Executive Director': 'Executive Director',
+  Director: 'Director',
+  'Assistant Director': 'Assistant Director',
+  'Manager (Admin)': 'Manager (Admin)',
+  'Manager (IT)': 'Manager (IT)',
+  'Executive Assistant': 'Executive Assistant',
+  'HR & Administration': 'HR & Administration',
+  Admin: 'Admin',
+  'Co-ordinator': 'Co-ordinator',
+  'Junior Engineer': 'Junior Engineer',
+  'Junior engineer': 'Junior Engineer',
+  Pending: 'Pending',
 };
 
+const LEADERSHIP_ROLES = [
+  'Developer',
+  'Managing Director',
+  'Executive Director',
+  'Director',
+  'Assistant Director',
+];
+
+function getRoleBadgeClass(role: string): string {
+  switch (role) {
+    case 'Developer':
+      return 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900';
+    case 'Managing Director':
+    case 'Director':
+      return 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950/60 dark:text-purple-300';
+    case 'Executive Director':
+    case 'Assistant Director':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300';
+    case 'Manager (Admin)':
+    case 'Manager (IT)':
+    case 'Executive Assistant':
+    case 'Admin':
+      return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300';
+    case 'HR & Administration':
+      return 'bg-pink-100 text-pink-800 border-pink-200 dark:bg-pink-950/60 dark:text-pink-300';
+    case 'Co-ordinator':
+      return 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300';
+    case 'Pending':
+      return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-950/60 dark:text-red-300';
+    default:
+      return 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300';
+  }
+}
+
+function getInitials(name: string | null, email: string): string {
+  const source = name?.trim() || email;
+  const parts = source.split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
 export function UserManagement() {
-    const [users, setUsers] = useState<UserData[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [editDetailsOpen, setEditDetailsOpen] = useState(false);
-    const [editingUser, setEditingUser] = useState<UserData | null>(null);
-    const [empId, setEmpId] = useState('');
-    const [designation, setDesignation] = useState('');
-    const { toast } = useToast();
-    const { role: currentUserRole } = useAuth(); // We check the viewer's role
+  const [users, setUsers] = useState<UserData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [roleFilter, setRoleFilter] = useState<string>('ALL');
 
-    useEffect(() => {
-        fetchUsers();
-    }, []);
+  const [editingUser, setEditingUser] = useState<UserData | null>(null);
+  const [editDetailsOpen, setEditDetailsOpen] = useState(false);
+  const [empId, setEmpId] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [savingDetails, setSavingDetails] = useState(false);
 
-    const fetchUsers = async () => {
-        try {
-            setLoading(true);
-            const [usersRes, permsRes] = await Promise.all([
-                (supabase as any).rpc('get_user_management').order('created_at', { ascending: false }),
-                supabase.from('user_permissions').select('user_id, permission_name')
-            ]);
+  const [deletingUser, setDeletingUser] = useState<UserData | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
-            if (usersRes.error) throw usersRes.error;
+  const { role: currentUserRole, user: currentUser } = useAuth();
 
-            const permsMap: Record<string, string[]> = {};
-            if (!permsRes.error && permsRes.data) {
-                permsRes.data.forEach((p: any) => {
-                    if (!permsMap[p.user_id]) permsMap[p.user_id] = [];
-                    permsMap[p.user_id].push(p.permission_name);
-                });
-            }
+  const fetchUsers = async () => {
+    setLoading(true);
+    try {
+      const [profilesRes, rolesRes, permsRes] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase.from('user_roles').select('*'),
+        supabase.from('user_permissions').select('*'),
+      ]);
 
-            const formattedData = (usersRes.data as any[] || []).map(u => ({
-                ...u,
-                role: u.role_raw || u.role,
-                permissions: permsMap[u.user_id] || []
-            }));
-            setUsers(formattedData as unknown as UserData[]);
-        } catch (error: any) {
-            console.error('Error fetching users:', error);
-            toast({
-                title: "Access Denied",
-                description: "You do not have permission to view user data.",
-                variant: "destructive"
-            });
-        } finally {
-            setLoading(false);
-        }
-    };
+      if (profilesRes.error) throw profilesRes.error;
 
-    const handleUpdateDetails = async () => {
-        if (!editingUser) return;
-        try {
-            const { error } = await supabase
-                .from('profiles')
-                .update({ 
-                    employee_id: empId || null, 
-                    designation: designation || null 
-                })
-                .eq('id', editingUser.user_id);
+      const roleMap = new Map<string, string>();
+      (rolesRes.data || []).forEach((r: any) => {
+        roleMap.set(r.user_id, r.role);
+      });
 
-            if (error) throw error;
+      const permMap = new Map<string, string[]>();
+      (permsRes.data || []).forEach((p: any) => {
+        const list = permMap.get(p.user_id) || [];
+        list.push(p.permission_name);
+        permMap.set(p.user_id, list);
+      });
 
-            setUsers(users.map(u => 
-                u.user_id === editingUser.user_id 
-                    ? { ...u, employee_id: empId, designation } 
-                    : u
-            ));
-            
-            toast({ title: 'Details Updated', description: 'Employee ID and Designation saved.' });
-            setEditDetailsOpen(false);
-        } catch (error: any) {
-            toast({ title: 'Update Failed', description: error.message, variant: 'destructive' });
-        }
-    };
+      const combined: UserData[] = (profilesRes.data || []).map((p: any) => ({
+        user_id: p.id,
+        email: p.email || '',
+        full_name: p.full_name,
+        role: roleMap.get(p.id) || 'Pending',
+        employee_id: p.employee_id,
+        designation: p.designation,
+        created_at: p.created_at,
+        permissions: permMap.get(p.id) || [],
+      }));
 
-    const togglePermission = async (userId: string, permission: string, currentStatus: boolean) => {
-        try {
-            if (currentStatus) {
-                const { error } = await supabase
-                    .from('user_permissions')
-                    .delete()
-                    .eq('user_id', userId)
-                    .eq('permission_name', permission);
-                if (error) throw error;
-            } else {
-                const { error } = await supabase
-                    .from('user_permissions')
-                    .insert({ user_id: userId, permission_name: permission });
-                if (error) throw error;
-            }
-
-            setUsers(users.map(u => {
-                if (u.user_id === userId) {
-                    const currentPerms = u.permissions || [];
-                    const newPerms = currentStatus
-                        ? currentPerms.filter(p => p !== permission)
-                        : [...currentPerms, permission];
-                    return { ...u, permissions: newPerms };
-                }
-                return u;
-            }));
-
-            toast({
-                title: "Power Updated",
-                description: `${permission.charAt(0).toUpperCase() + permission.slice(1)} power ${currentStatus ? 'revoked' : 'granted'} successfully.`,
-            });
-        } catch (error: any) {
-            console.error(error);
-            toast({
-                title: "Update Failed",
-                description: getReadableError(error),
-                variant: "destructive"
-            });
-        }
-    };
-
-    const handleRoleChange = async (userId: string, newRole: string) => {
-        try {
-            const dbRole = DB_ROLE_MAP[newRole] || newRole; // Fallback to raw string just in case
-
-            // 1. Update the role in the database using the raw mapped enum
-            const { error } = await supabase
-                .from('user_roles')
-                .update({ role: dbRole } as any) // Need to bypass the interface completely
-                .eq('user_id', userId);
-
-            if (error) {
-                console.error("Supabase Error Object:", error);
-                throw error;
-            }
-
-            // 2. Optimistically update the UI (so we don't need to fetch again)
-            setUsers(users.map(u =>
-                u.user_id === userId ? { ...u, role: newRole } : u
-            ));
-
-            toast({
-                title: "Role Updated",
-                description: `User is now a ${newRole}`,
-            });
-        } catch (error: any) {
-            console.error("4. Catch Block Error:", JSON.stringify(error, null, 2));
-            toast({
-                title: "Update Failed",
-                description: getReadableError(error),
-                variant: "destructive"
-            });
-        }
-    };
-
-    // Filter users based on search
-    const filteredUsers = users.filter(user =>
-        (user.full_name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (user.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (user.role || '').toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    // Security Check: Even though the page is protected, we double-check here
-    if (currentUserRole !== 'Director' && currentUserRole !== 'Assistant Director') {
-        return (
-            <div className="flex flex-col items-center justify-center h-64 text-center space-y-4">
-                <ShieldAlert className="h-12 w-12 text-destructive" />
-                <h3 className="text-lg font-semibold">Authorized Personnel Only</h3>
-                <p className="text-muted-foreground">Only Directors and Assistant Directors can manage user roles.</p>
-            </div>
-        );
+      setUsers(combined);
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to load users');
+    } finally {
+      setLoading(false);
     }
+  };
 
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  const canManageUsers =
+    currentUserRole === 'Developer' ||
+    currentUserRole === 'Managing Director' ||
+    currentUserRole === 'Director' ||
+    currentUserRole === 'Executive Director' ||
+    currentUserRole === 'Assistant Director';
+
+  const stats = useMemo(() => {
+    const total = users.length;
+    const pending = users.filter((u) => u.role === 'Pending').length;
+    const leadership = users.filter((u) =>
+      LEADERSHIP_ROLES.includes(u.role)
+    ).length;
+    const technical = users.filter(
+      (u) => u.role === 'Co-ordinator' || u.role === 'Junior Engineer'
+    ).length;
+    return { total, pending, leadership, technical };
+  }, [users]);
+
+  const filteredUsers = useMemo(() => {
+    const q = searchTerm.toLowerCase().trim();
+    return users.filter((u) => {
+      const matchesRole = roleFilter === 'ALL' || u.role === roleFilter;
+      if (!matchesRole) return false;
+      if (!q) return true;
+      return (
+        (u.full_name || '').toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.employee_id || '').toLowerCase().includes(q) ||
+        (u.designation || '').toLowerCase().includes(q) ||
+        u.role.toLowerCase().includes(q)
+      );
+    });
+  }, [users, searchTerm, roleFilter]);
+
+  if (!canManageUsers) {
     return (
-        <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
-            className="space-y-0"
-        >
-            {/* Toolbar */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-5 border-b bg-muted/30">
-                <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-foreground">
-                        {loading ? 'Loading...' : `${filteredUsers.length} user${filteredUsers.length !== 1 ? 's' : ''}`}
-                    </span>
-                    {searchTerm && !loading && (
-                        <Badge variant="secondary" className="text-xs">
-                            filtered
-                        </Badge>
-                    )}
-                </div>
-                <div className="relative w-full sm:w-80">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        placeholder="Search by name, email or role..."
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        className="pl-9 h-9 bg-background border-border/60 focus-visible:ring-primary/20"
-                    />
-                </div>
-            </div>
-
-            {/* Table Section */}
-            <div>
-                <Table>
-                    <TableHeader>
-                        <TableRow className="bg-muted/30 hover:bg-muted/30">
-                            <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground pl-5">User</TableHead>
-                            <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Current Role</TableHead>
-                            <TableHead className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">Powers / Permissions</TableHead>
-                            <TableHead className="hidden md:table-cell font-semibold text-xs uppercase tracking-wider text-muted-foreground">Joined</TableHead>
-                            <TableHead className="text-right font-semibold text-xs uppercase tracking-wider text-muted-foreground pr-5">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            Array.from({ length: 5 }).map((_, i) => (
-                                <TableRow key={`skeleton-${i}`}>
-                                    <TableCell className="flex items-center gap-3 pl-5">
-                                        <Skeleton className="h-10 w-10 rounded-full" />
-                                        <div className="space-y-2">
-                                            <Skeleton className="h-4 w-[120px]" />
-                                            <Skeleton className="h-3 w-[160px]" />
-                                        </div>
-                                    </TableCell>
-                                    <TableCell><Skeleton className="h-6 w-[100px] rounded-full" /></TableCell>
-                                    <TableCell><Skeleton className="h-6 w-[150px]" /></TableCell>
-                                    <TableCell className="hidden md:table-cell"><Skeleton className="h-4 w-[80px]" /></TableCell>
-                                    <TableCell className="text-right pr-5"><Skeleton className="h-8 w-8 rounded-md ml-auto" /></TableCell>
-                                </TableRow>
-                            ))
-                        ) : filteredUsers.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={5} className="h-32 text-center">
-                                    <div className="flex flex-col items-center gap-2">
-                                        <Search className="h-8 w-8 text-muted-foreground/40" />
-                                        <p className="text-muted-foreground text-sm">No users found matching "{searchTerm}"</p>
-                                    </div>
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            filteredUsers.map((user) => (
-                                <TableRow key={user.user_id} className="hover:bg-muted/30 transition-colors">
-                                    {/* User Info Column */}
-                                    <TableCell className="flex items-center gap-3 pl-5 py-4">
-                                        <Avatar className="h-10 w-10 border border-border/50">
-                                            <AvatarImage src={user.avatar_url || ''} />
-                                            <AvatarFallback className="bg-primary/10 text-primary font-semibold text-sm">
-                                                {user.full_name?.charAt(0) || user.email?.charAt(0)}
-                                            </AvatarFallback>
-                                        </Avatar>
-                                        <div className="flex flex-col">
-                                            <span className="font-semibold text-sm text-foreground">{user.full_name || 'Unnamed User'}</span>
-                                            <span className="text-xs text-muted-foreground">{user.email}</span>
-                                            {(user.employee_id || user.designation) && (
-                                                <div className="flex gap-2 mt-1">
-                                                    {user.employee_id && <Badge variant="outline" className="text-[10px] h-4 px-1.5 leading-none bg-primary/5 text-primary border-primary/20">{user.employee_id}</Badge>}
-                                                    {user.designation && <Badge variant="outline" className="text-[10px] h-4 px-1.5 leading-none bg-accent/50">{user.designation}</Badge>}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </TableCell>
-
-                                    {/* Role Badge Column */}
-                                    <TableCell>
-                                        <Badge
-                                            variant="secondary"
-                                            className={`
-                                                ${user.role === 'Director' ? 'bg-purple-100 text-purple-700 hover:bg-purple-100' : ''}
-                                                ${user.role === 'Junior Engineer' ? 'bg-slate-100 text-slate-700 hover:bg-slate-100' : ''}
-                                                ${user.role === 'Admin' ? 'bg-blue-100 text-blue-700 hover:bg-blue-100' : ''}
-                                                ${user.role === 'Co-ordinator' ? 'bg-amber-100 text-amber-700 hover:bg-amber-100' : ''}
-                                                ${user.role === 'Assistant Director' ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-100' : ''}
-                                            `}
-                                        >
-                                            {user.role}
-                                        </Badge>
-                                    </TableCell>
-
-                                    {/* Permissions/Powers Column */}
-                                    <TableCell>
-                                        <div className="flex items-center gap-4">
-                                            {user.role === 'Director' || user.role === 'Assistant Director' ? (
-                                                <div className="flex items-center gap-1.5 text-xs font-medium text-amber-600 bg-amber-50 px-2 py-1 rounded-md border border-amber-100">
-                                                    <ShieldCheck className="h-3.5 w-3.5" />
-                                                    All Powers Granted
-                                                </div>
-                                            ) : (
-                                                <div className="flex items-center gap-4">
-                                                    <div className="flex items-center space-x-2">
-                                                        <Switch
-                                                            id={`delete-${user.user_id}`}
-                                                            checked={user.permissions?.includes('delete')}
-                                                            onCheckedChange={(checked) => togglePermission(user.user_id, 'delete', !checked)}
-                                                            className="scale-75"
-                                                        />
-                                                        <Label htmlFor={`delete-${user.user_id}`} className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground cursor-pointer">
-                                                            Delete
-                                                        </Label>
-                                                    </div>
-                                                    <div className="flex items-center space-x-2">
-                                                        <Switch
-                                                            id={`approve-${user.user_id}`}
-                                                            checked={user.permissions?.includes('approval')}
-                                                            onCheckedChange={(checked) => togglePermission(user.user_id, 'approval', !checked)}
-                                                            className="scale-75"
-                                                        />
-                                                        <Label htmlFor={`approve-${user.user_id}`} className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground cursor-pointer">
-                                                            Approve
-                                                        </Label>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </TableCell>
-
-                                    {/* Dates Columns */}
-                                    <TableCell className="hidden md:table-cell text-muted-foreground text-sm">
-                                        {new Date(user.created_at).toLocaleDateString()}
-                                    </TableCell>
-
-                                    {/* Actions Column */}
-                                    <TableCell className="text-right pr-5">
-                                        <DropdownMenu>
-                                            <DropdownMenuTrigger asChild>
-                                                <Button variant="ghost" className="h-8 w-8 p-0">
-                                                    <span className="sr-only">Open menu</span>
-                                                    <MoreHorizontal className="h-4 w-4" />
-                                                </Button>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent align="end" className="w-56">
-                                                <DropdownMenuLabel>Manage Access</DropdownMenuLabel>
-                                                <DropdownMenuSeparator />
-
-                                                <DropdownMenuSub>
-                                                    <DropdownMenuSubTrigger>
-                                                        <CheckCircle2 className="mr-2 h-4 w-4" />
-                                                        Change Role
-                                                    </DropdownMenuSubTrigger>
-                                                    <DropdownMenuSubContent>
-                                                        <DropdownMenuRadioGroup
-                                                            value={user.role}
-                                                            onValueChange={(val) => handleRoleChange(user.user_id, val)}
-                                                        >
-                                                            {AVAILABLE_ROLES.map((role) => (
-                                                                <DropdownMenuRadioItem key={role} value={role}>
-                                                                    {role}
-                                                                </DropdownMenuRadioItem>
-                                                            ))}
-                                                        </DropdownMenuRadioGroup>
-                                                    </DropdownMenuSubContent>
-                                                </DropdownMenuSub>
-
-                                                <DropdownMenuItem onClick={() => {
-                                                    setEditingUser(user);
-                                                    setEmpId(user.employee_id || '');
-                                                    setDesignation(user.designation || '');
-                                                    setEditDetailsOpen(true);
-                                                }}>
-                                                    <UserCog className="mr-2 h-4 w-4" />
-                                                    Edit Details
-                                                </DropdownMenuItem>
-
-                                                <DropdownMenuSeparator />
-                                                <DropdownMenuItem className="text-destructive focus:text-destructive">
-                                                    Revoke Access (Manual)
-                                                </DropdownMenuItem>
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
-
-            {/* Edit Details Dialog */}
-            <Dialog open={editDetailsOpen} onOpenChange={setEditDetailsOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Edit Employee Details</DialogTitle>
-                        <DialogDescription>Set the unique Employee ID and specific Designation tag for this user.</DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        <div className="space-y-2">
-                            <Label>Employee ID</Label>
-                            <Input placeholder="e.g. UB001M24" value={empId} onChange={(e) => setEmpId(e.target.value)} />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Designation Tag</Label>
-                            <Input placeholder="e.g. Manager Admin" value={designation} onChange={(e) => setDesignation(e.target.value)} />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setEditDetailsOpen(false)}>Cancel</Button>
-                        <Button onClick={handleUpdateDetails}>Save Changes</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
-        </motion.div>
+      <div className="flex flex-col items-center justify-center h-64 text-center space-y-4">
+        <ShieldAlert className="h-12 w-12 text-destructive" />
+        <h3 className="text-lg font-semibold">Authorized Personnel Only</h3>
+        <p className="text-muted-foreground">
+          Only Managing Director, Directors, and Developer can manage user roles
+          and powers.
+        </p>
+      </div>
     );
+  }
+
+  const handleRoleChange = async (userId: string, newRole: string) => {
+    const dbRole = DB_ROLE_MAP[newRole] || newRole;
+    try {
+      const { error } = await supabase
+        .from('user_roles')
+        .upsert({ user_id: userId, role: dbRole } as any, {
+          onConflict: 'user_id',
+        });
+
+      if (error) throw error;
+
+      setUsers((prev) =>
+        prev.map((u) => (u.user_id === userId ? { ...u, role: newRole } : u))
+      );
+      toast.success(`Role updated to ${newRole}`);
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to update role');
+    }
+  };
+
+  const togglePermission = async (
+    userId: string,
+    permission: string,
+    currentlyEnabled: boolean
+  ) => {
+    try {
+      if (currentlyEnabled) {
+        const { error } = await supabase
+          .from('user_permissions')
+          .delete()
+          .eq('user_id', userId)
+          .eq('permission_name', permission);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('user_permissions')
+          .insert({ user_id: userId, permission_name: permission } as any);
+        if (error) throw error;
+      }
+
+      setUsers((prev) =>
+        prev.map((u) => {
+          if (u.user_id !== userId) return u;
+          const nextPerms = currentlyEnabled
+            ? u.permissions.filter((p) => p !== permission)
+            : [...u.permissions, permission];
+          return { ...u, permissions: nextPerms };
+        })
+      );
+      toast.success(
+        `${permission} power ${currentlyEnabled ? 'revoked' : 'granted'}`
+      );
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to update permission');
+    }
+  };
+
+  const handleSaveDetails = async () => {
+    if (!editingUser) return;
+    setSavingDetails(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          employee_id: empId.trim() || null,
+          designation: designation.trim() || null,
+        } as any)
+        .eq('id', editingUser.user_id);
+
+      if (error) throw error;
+
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.user_id === editingUser.user_id
+            ? {
+                ...u,
+                employee_id: empId.trim() || null,
+                designation: designation.trim() || null,
+              }
+            : u
+        )
+      );
+      setEditDetailsOpen(false);
+      toast.success('User details updated');
+    } catch (error: any) {
+      toast.error(error?.message || 'Failed to update details');
+    } finally {
+      setSavingDetails(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingUser) return;
+    setIsDeleting(true);
+    try {
+      await supabase
+        .from('user_permissions')
+        .delete()
+        .eq('user_id', deletingUser.user_id);
+      await supabase
+        .from('user_roles')
+        .delete()
+        .eq('user_id', deletingUser.user_id);
+      const { data: deletedRows, error } = await supabase
+        .from('profiles')
+        .delete()
+        .eq('id', deletingUser.user_id)
+        .select('id');
+      if (error) throw error;
+      if (!deletedRows || deletedRows.length === 0) {
+        throw new Error(
+          'Delete blocked by database permissions (RLS). Please run the latest SQL migration in Supabase.'
+        );
+      }
+
+      setUsers((prev) =>
+        prev.filter((u) => u.user_id !== deletingUser.user_id)
+      );
+      toast.success(`Deleted ${deletingUser.full_name || deletingUser.email}`);
+      setDeletingUser(null);
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete user');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card
+          className={`cursor-pointer transition-colors hover:border-primary/40 ${
+            roleFilter === 'ALL' ? 'border-primary/50 bg-primary/5' : ''
+          }`}
+          onClick={() => setRoleFilter('ALL')}
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground font-medium">
+                Total Team
+              </p>
+              <p className="text-2xl font-bold mt-1">{stats.total}</p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+              <Users className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card
+          className={`cursor-pointer transition-colors hover:border-amber-500/40 ${
+            roleFilter === 'Pending' ? 'border-red-500/50 bg-red-500/5' : ''
+          }`}
+          onClick={() =>
+            setRoleFilter(roleFilter === 'Pending' ? 'ALL' : 'Pending')
+          }
+        >
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground font-medium">
+                Pending Approval
+              </p>
+              <p className="text-2xl font-bold mt-1 text-red-600 dark:text-red-400">
+                {stats.pending}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-red-500/10 flex items-center justify-center text-red-600 dark:text-red-400">
+              <Clock className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground font-medium">
+                Leadership
+              </p>
+              <p className="text-2xl font-bold mt-1">{stats.leadership}</p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-purple-500/10 flex items-center justify-center text-purple-600 dark:text-purple-400">
+              <Crown className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-muted-foreground font-medium">
+                Technical Staff
+              </p>
+              <p className="text-2xl font-bold mt-1">{stats.technical}</p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-600 dark:text-amber-400">
+              <Wrench className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input
+            placeholder="Search by name, email, employee ID, or role..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <Select value={roleFilter} onValueChange={setRoleFilter}>
+            <SelectTrigger className="w-[200px]">
+              <SelectValue placeholder="Filter by role" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ALL">All Roles ({users.length})</SelectItem>
+              <SelectItem value="Pending">Pending Approval</SelectItem>
+              {AVAILABLE_ROLES.map((r) => (
+                <SelectItem key={r} value={r}>
+                  {r}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Users Table */}
+      <Card className="overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/40">
+              <TableHead className="w-[300px]">Team Member</TableHead>
+              <TableHead>Role</TableHead>
+              <TableHead>Individual Powers</TableHead>
+              <TableHead className="hidden md:table-cell">Joined</TableHead>
+              <TableHead className="text-right pr-5">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={5} className="h-32 text-center">
+                  <div className="flex items-center justify-center gap-2 text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading team members...
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : filteredUsers.length === 0 ? (
+              <TableRow>
+                <TableCell
+                  colSpan={5}
+                  className="h-32 text-center text-muted-foreground"
+                >
+                  No users match your search or filter.
+                </TableCell>
+              </TableRow>
+            ) : (
+              filteredUsers.map((user) => {
+                const isSelf = currentUser?.id === user.user_id;
+                const isLeadership = LEADERSHIP_ROLES.includes(user.role);
+
+                return (
+                  <TableRow key={user.user_id} className="hover:bg-muted/20">
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-full bg-primary/10 text-primary font-semibold text-xs flex items-center justify-center shrink-0">
+                          {getInitials(user.full_name, user.email)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-medium text-sm truncate flex items-center gap-1.5">
+                            {user.full_name || 'Unnamed User'}
+                            {isSelf && (
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] h-4 px-1.5"
+                              >
+                                You
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {user.email}
+                          </div>
+                          {(user.employee_id || user.designation) && (
+                            <div className="flex flex-wrap gap-1.5 mt-1">
+                              {user.employee_id && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] h-4 px-1.5 bg-primary/5 text-primary border-primary/20"
+                                >
+                                  {user.employee_id}
+                                </Badge>
+                              )}
+                              {user.designation && (
+                                <Badge
+                                  variant="outline"
+                                  className="text-[10px] h-4 px-1.5"
+                                >
+                                  {user.designation}
+                                </Badge>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={`font-medium ${getRoleBadgeClass(user.role)}`}
+                      >
+                        {user.role}
+                      </Badge>
+                    </TableCell>
+
+                    <TableCell>
+                      {isLeadership ? (
+                        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-md border border-amber-500/20">
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          All Powers Granted
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-4">
+                          <div className="flex items-center space-x-1.5">
+                            <Switch
+                              id={`delete-${user.user_id}`}
+                              checked={user.permissions.includes('delete')}
+                              onCheckedChange={(checked) =>
+                                togglePermission(
+                                  user.user_id,
+                                  'delete',
+                                  !checked
+                                )
+                              }
+                              className="scale-75"
+                            />
+                            <Label
+                              htmlFor={`delete-${user.user_id}`}
+                              className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground cursor-pointer"
+                            >
+                              Delete
+                            </Label>
+                          </div>
+                          <div className="flex items-center space-x-1.5">
+                            <Switch
+                              id={`approve-${user.user_id}`}
+                              checked={user.permissions.includes('approval')}
+                              onCheckedChange={(checked) =>
+                                togglePermission(
+                                  user.user_id,
+                                  'approval',
+                                  !checked
+                                )
+                              }
+                              className="scale-75"
+                            />
+                            <Label
+                              htmlFor={`approve-${user.user_id}`}
+                              className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground cursor-pointer"
+                            >
+                              Approve
+                            </Label>
+                          </div>
+                        </div>
+                      )}
+                    </TableCell>
+
+                    <TableCell className="hidden md:table-cell text-muted-foreground text-xs">
+                      {new Date(user.created_at).toLocaleDateString()}
+                    </TableCell>
+
+                    <TableCell className="text-right pr-5">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" className="h-8 w-8 p-0">
+                            <span className="sr-only">Open menu</span>
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuLabel>Manage Access</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>
+                              <CheckCircle2 className="mr-2 h-4 w-4" />
+                              Change Role
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                              <DropdownMenuRadioGroup
+                                value={user.role}
+                                onValueChange={(val) =>
+                                  handleRoleChange(user.user_id, val)
+                                }
+                              >
+                                {AVAILABLE_ROLES.map((role) => (
+                                  <DropdownMenuRadioItem
+                                    key={role}
+                                    value={role}
+                                  >
+                                    {role}
+                                  </DropdownMenuRadioItem>
+                                ))}
+                              </DropdownMenuRadioGroup>
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setEditingUser(user);
+                              setEmpId(user.employee_id || '');
+                              setDesignation(user.designation || '');
+                              setEditDetailsOpen(true);
+                            }}
+                          >
+                            <UserCog className="mr-2 h-4 w-4" />
+                            Edit Details
+                          </DropdownMenuItem>
+
+                          {!isSelf && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                className="text-destructive focus:text-destructive"
+                                onClick={() => setDeletingUser(user)}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4" />
+                                Delete User
+                              </DropdownMenuItem>
+                            </>
+                          )}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+      </Card>
+
+      {/* Edit Details Dialog */}
+      <Dialog open={editDetailsOpen} onOpenChange={setEditDetailsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Team Member Details</DialogTitle>
+            <DialogDescription>
+              Update Employee ID and Designation for{' '}
+              {editingUser?.full_name || editingUser?.email}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="emp-id">Employee ID</Label>
+              <Input
+                id="emp-id"
+                placeholder="e.g. UB-014"
+                value={empId}
+                onChange={(e) => setEmpId(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="designation">Designation</Label>
+              <Input
+                id="designation"
+                placeholder="e.g. Manager Admin"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setEditDetailsOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSaveDetails} disabled={savingDetails}>
+              {savingDetails ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation AlertDialog */}
+      <AlertDialog
+        open={Boolean(deletingUser)}
+        onOpenChange={(open) => !open && setDeletingUser(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Team Member?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove{' '}
+              <span className="font-semibold text-foreground">
+                {deletingUser?.full_name || deletingUser?.email}
+              </span>{' '}
+              from User Management (including their profile, role, and
+              individual powers).
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={handleConfirmDelete}
+              disabled={isDeleting}
+            >
+              {isDeleting ? 'Deleting...' : 'Delete User'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
 }
