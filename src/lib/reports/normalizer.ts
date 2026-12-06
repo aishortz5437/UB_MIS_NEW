@@ -33,7 +33,7 @@ function buildCombinedRemarks(work: Work): string | null {
   if (adminRemarksText) parts.push(`Admin: ${adminRemarksText}`);
 
   const techList = work.metadata?.technical_remarks;
-  if (Array.isArray(techList) && techList.length > 0) {
+  if (!hasTechChecklist && !hasAdminChecklist && Array.isArray(techList) && techList.length > 0) {
     const formattedList = (techList as Array<{ created_at?: string; author_name?: string; text?: string }>)
       .filter((r) => r && typeof r.text === 'string' && r.text.trim())
       .map((r) => {
