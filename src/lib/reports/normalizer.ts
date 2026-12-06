@@ -44,11 +44,14 @@ function buildCombinedRemarks(work: Work): string | null {
     if (formattedList.length > 0) parts.push(formattedList.join('\n'));
   }
 
-  const metaRemark = typeof work.metadata?.remark === 'string' ? work.metadata.remark.trim() : '';
-  if (metaRemark && !parts.includes(metaRemark)) parts.push(metaRemark);
+  // Only fall back to legacy metadata.remark / remarks_summary when no checklist/technical remarks exist
+  if (parts.length === 0) {
+    const metaRemark = typeof work.metadata?.remark === 'string' ? work.metadata.remark.trim() : '';
+    if (metaRemark) parts.push(metaRemark);
 
-  const summaryRemark = typeof work.remarks_summary === 'string' ? work.remarks_summary.trim() : '';
-  if (summaryRemark && !parts.includes(summaryRemark)) parts.push(summaryRemark);
+    const summaryRemark = typeof work.remarks_summary === 'string' ? work.remarks_summary.trim() : '';
+    if (summaryRemark && !parts.includes(summaryRemark)) parts.push(summaryRemark);
+  }
 
   if (work.checklist) {
     Object.entries(work.checklist).forEach(([idStr, item]) => {
