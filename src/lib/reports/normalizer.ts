@@ -53,7 +53,7 @@ function buildCombinedRemarks(work: Work): string | null {
     if (summaryRemark && !parts.includes(summaryRemark)) parts.push(summaryRemark);
   }
 
-  if (work.checklist) {
+  if (work.checklist && !hasTechChecklist && !hasAdminChecklist) {
     Object.entries(work.checklist).forEach(([idStr, item]) => {
       const id = Number(idStr);
       if ([21, 22, 23, 991, 992].includes(id)) return;
