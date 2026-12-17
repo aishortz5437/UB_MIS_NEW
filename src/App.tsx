@@ -30,6 +30,8 @@ import FinancialDashboard from './pages/FinancialDashboard';
 import TenderForm from './pages/TenderForm';
 import HandReceiptForm from './pages/HandReceiptForm';
 import TenderRegistry from './pages/TenderRegistry';
+import Fdrs from './pages/Fdrs';
+import FdrDetail from './pages/FdrDetail';
 import HrRegistry from './pages/HrRegistry';
 import NotificationsPage from './pages/NotificationsPage';
 import ForwardingLetterGenerator from './pages/Quotations/ForwardingLetterGenerator';
@@ -210,6 +212,17 @@ const AppRoutes = () => {
         </ProtectedRoute>
       } />
 
+      <Route path="/fdrs" element={
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator']}>
+          <Fdrs />
+        </ProtectedRoute>
+      } />
+      <Route path="/fdrs/:id" element={
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator']}>
+          <FdrDetail />
+        </ProtectedRoute>
+      } />
+
       <Route path="/tenders/edit/:id" element={
         <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator']}>
           <TenderForm />
@@ -256,6 +269,11 @@ const AppRoutes = () => {
           <InvoiceGenerator />
         </ProtectedRoute>
       } />
+      <Route path="/invoice/view/:id" element={
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator']}>
+          <InvoiceGenerator />
+        </ProtectedRoute>
+      } />
       <Route path="/invoice/edit/:id" element={
         <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin', 'Co-ordinator']}>
           <InvoiceGenerator />
@@ -289,6 +307,11 @@ const AppRoutes = () => {
           <TravelRequisitionForm />
         </ProtectedRoute>
       } />
+      <Route path="/travel/expenses/view/:id" element={
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin']}>
+          <ExpenseRegister />
+        </ProtectedRoute>
+      } />
       <Route path="/travel/expenses/:id" element={
         <ProtectedRoute>
           <ExpenseRegister />
@@ -301,7 +324,7 @@ const AppRoutes = () => {
       } />
       
       <Route path="/travel/approvals" element={
-        <ProtectedRoute requiredRole={['Director', 'Assistant Director']}>
+        <ProtectedRoute requiredRole={['Director', 'Assistant Director', 'Admin']}>
           <TravelApprovals />
         </ProtectedRoute>
       } />

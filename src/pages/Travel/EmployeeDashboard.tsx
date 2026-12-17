@@ -24,6 +24,13 @@ import { Badge } from '@/components/ui/badge';
 import { TravelRequisition } from '@/types/travel';
 import { useAuth } from '@/hooks/useAuth';
 import { format } from 'date-fns';
+import {
+  REQUISITION_TYPES,
+  RequisitionTypeKey,
+  getRequisitionTypeConfig,
+  parseRequisitionPurpose,
+  parseParentTag,
+} from '@/lib/requisitionTypes';
 
 type ReqStatusFilter = 'all' | 'pending' | 'approved' | 'rejected' | 'settled';
 
@@ -57,6 +64,7 @@ export default function EmployeeDashboard() {
   const [loading, setLoading] = useState(true);
   const [reqSearch, setReqSearch] = useState('');
   const [reqFilter, setReqFilter] = useState<ReqStatusFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | RequisitionTypeKey>('all');
 
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -93,12 +101,32 @@ export default function EmployeeDashboard() {
     return { total: requisitions.length, pending, approved, settled };
   }, [requisitions]);
 
+  const childrenByParent = useMemo(() => {
+    const map: Record<string, TravelRequisition[]> = {};
+    for (const r of requisitions) {
+      const { parentId } = parseParentTag(r.remarks);
+      if (parentId) {
+        if (!map[parentId]) map[parentId] = [];
+        map[parentId].push(r);
+      }
+    }
+    return map;
+  }, [requisitions]);
+
   const filteredRequisitions = useMemo(() => {
+    const parentIds = new Set(requisitions.map((r) => r.id));
     return requisitions.filter((req) => {
+      const { parentId } = parseParentTag(req.remarks);
+      if (parentId && parentIds.has(parentId)) return false;
+
+      const { type, cleanPurpose } = parseRequisitionPurpose(req.purpose);
+      if (typeFilter !== 'all' && type !== typeFilter) return false;
+
       const q = reqSearch.trim().toLowerCase();
       const matchesSearch =
         !q ||
-        req.purpose?.toLowerCase().includes(q) ||
+        cleanPurpose.toLowerCase().includes(q) ||
+        type.toLowerCase().includes(q) ||
         req.travel_from?.toLowerCase().includes(q) ||
         req.travel_to?.toLowerCase().includes(q);
 
@@ -123,17 +151,17 @@ export default function EmployeeDashboard() {
       }
       return true;
     });
-  }, [requisitions, reqSearch, reqFilter]);
+  }, [requisitions, reqSearch, reqFilter, typeFilter]);
 
   return (
     <AppLayout>
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="w-full px-4 sm:px-6 py-6 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Travel Requisitions</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Requisitions</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Submit travel requests, track approvals, and settle trip expenses.
+              Lodge travel, site expense, purchase, or equipment requisitions and track approvals.
             </p>
           </div>
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -234,27 +262,57 @@ export default function EmployeeDashboard() {
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-3">
-              {(
-                [
-                  { key: 'all', label: 'All' },
-                  { key: 'pending', label: 'Pending' },
-                  { key: 'approved', label: 'Approved' },
-                  { key: 'settled', label: 'Settled' },
-                  { key: 'rejected', label: 'Rejected' },
-                ] as const
-              ).map((item) => (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { key: 'all', label: 'All' },
+                    { key: 'pending', label: 'Pending' },
+                    { key: 'approved', label: 'Approved' },
+                    { key: 'settled', label: 'Settled' },
+                    { key: 'rejected', label: 'Rejected' },
+                  ] as const
+                ).map((item) => (
+                  <Button
+                    key={item.key}
+                    type="button"
+                    size="sm"
+                    variant={reqFilter === item.key ? 'default' : 'outline'}
+                    className="h-7 rounded-full px-3 text-xs"
+                    onClick={() => setReqFilter(item.key)}
+                  >
+                    {item.label}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
                 <Button
-                  key={item.key}
                   type="button"
                   size="sm"
-                  variant={reqFilter === item.key ? 'default' : 'outline'}
-                  className="h-7 rounded-full px-3 text-xs"
-                  onClick={() => setReqFilter(item.key)}
+                  variant={typeFilter === 'all' ? 'secondary' : 'ghost'}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setTypeFilter('all')}
                 >
-                  {item.label}
+                  All Types
                 </Button>
-              ))}
+                {REQUISITION_TYPES.map((t) => {
+                  const Icon = t.icon;
+                  return (
+                    <Button
+                      key={t.key}
+                      type="button"
+                      size="sm"
+                      variant={typeFilter === t.key ? 'secondary' : 'ghost'}
+                      className="h-7 px-2.5 text-xs gap-1"
+                      onClick={() => setTypeFilter(t.key)}
+                    >
+                      <Icon className="h-3 w-3" />
+                      {t.label}
+                    </Button>
+                  );
+                })}
+              </div>
             </div>
           </CardHeader>
 
@@ -278,15 +336,28 @@ export default function EmployeeDashboard() {
                     req.ad_status === 'Rejected' || req.director_status === 'Rejected';
                   const isApproved = req.director_status === 'Approved';
                   const isSettled = isApproved && req.settlement_status === 'Settled';
+                  const { type, customTypeName, cleanPurpose } = parseRequisitionPurpose(req.purpose);
+                  const typeCfg = getRequisitionTypeConfig(type);
+                  const TypeIcon = typeCfg.icon;
+                  const typeLabel = type === 'Custom' && customTypeName ? customTypeName : typeCfg.label;
+                  const children = childrenByParent[req.id] || [];
 
                   return (
                     <div
                       key={req.id}
-                      className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 border rounded-xl hover:bg-accent/30 transition-colors"
+                      className="p-4 border rounded-xl hover:bg-accent/20 transition-colors space-y-3"
                     >
+                      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-base truncate">{req.purpose}</span>
+                          <Badge
+                            variant="outline"
+                            className={`text-[11px] font-semibold gap-1 ${typeCfg.badgeClass}`}
+                          >
+                            <TypeIcon className="h-3 w-3" />
+                            {typeLabel}
+                          </Badge>
+                          <span className="font-semibold text-base truncate">{cleanPurpose}</span>
                           {req.settlement_status && req.settlement_status !== 'Not Submitted' && (
                             <Badge variant="secondary" className="text-[11px] font-medium">
                               Settlement: {req.settlement_status}
@@ -324,7 +395,7 @@ export default function EmployeeDashboard() {
                           </div>
                         </div>
 
-                        <div className="shrink-0">
+                        <div className="shrink-0 flex flex-wrap items-center gap-2">
                           {isRejected ? (
                             <Button
                               size="sm"
@@ -336,20 +407,31 @@ export default function EmployeeDashboard() {
                               Revise Request
                             </Button>
                           ) : isApproved && !isSettled ? (
-                            <Button
-                              size="sm"
-                              variant="default"
-                              className="text-xs font-semibold"
-                              onClick={() => navigate(`/travel/expenses/${req.id}`)}
-                            >
-                              <Calculator className="w-3.5 h-3.5 mr-1.5" />
-                              {req.settlement_status === 'Submitted' ||
-                              req.settlement_status === 'AD Approved'
-                                ? 'View Settlement'
-                                : req.settlement_status?.endsWith('Rejected')
-                                ? 'Revise Settlement'
-                                : 'Settle Expenses'}
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="default"
+                                className="text-xs font-semibold"
+                                onClick={() => navigate(`/travel/expenses/${req.id}`)}
+                              >
+                                <Calculator className="w-3.5 h-3.5 mr-1.5" />
+                                {req.settlement_status === 'Submitted' ||
+                                req.settlement_status === 'AD Approved'
+                                  ? 'View Expenses'
+                                  : req.settlement_status?.endsWith('Rejected')
+                                  ? 'Revise Expenses'
+                                  : 'Expenses'}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-xs font-semibold"
+                                onClick={() => navigate(`/travel/new?parent=${req.id}`)}
+                              >
+                                <Plus className="w-3.5 h-3.5 mr-1.5" />
+                                Raise Additional
+                              </Button>
+                            </>
                           ) : isSettled ? (
                             <span className="inline-flex items-center text-xs font-semibold text-emerald-700 bg-emerald-500/10 px-3 py-1.5 rounded-lg">
                               <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" />
@@ -362,6 +444,71 @@ export default function EmployeeDashboard() {
                           )}
                         </div>
                       </div>
+                      </div>
+
+                      {children.length > 0 && (
+                        <div className="pt-3 border-t border-dashed space-y-2">
+                          <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                            Additional Requests ({children.length})
+                          </div>
+                          <div className="space-y-2">
+                            {children.map((child) => {
+                              const cParsed = parseRequisitionPurpose(child.purpose);
+                              const cCfg = getRequisitionTypeConfig(cParsed.type);
+                              const CIcon = cCfg.icon;
+                              const cLabel =
+                                cParsed.type === 'Custom' && cParsed.customTypeName
+                                  ? cParsed.customTypeName
+                                  : cCfg.label;
+                              const cRejected =
+                                child.ad_status === 'Rejected' ||
+                                child.director_status === 'Rejected';
+
+                              return (
+                                <div
+                                  key={child.id}
+                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2 min-w-0">
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-[10px] font-semibold gap-1 ${cCfg.badgeClass}`}
+                                    >
+                                      <CIcon className="h-2.5 w-2.5" />
+                                      {cLabel}
+                                    </Badge>
+                                    <span className="font-medium text-foreground truncate">
+                                      {cParsed.cleanPurpose}
+                                    </span>
+                                    <span className="text-muted-foreground">
+                                      · {format(new Date(child.start_date), 'MMM d')}
+                                      {child.duration ? ` (${child.duration})` : ''}
+                                      {child.travel_to ? ` · ${child.travel_to}` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-3 shrink-0">
+                                    <span className="font-semibold text-primary">
+                                      ₹{Number(child.advance_required || 0).toLocaleString('en-IN')}
+                                    </span>
+                                    {getStatusBadge(child.ad_status, 'AD')}
+                                    {getStatusBadge(child.director_status, 'Dir')}
+                                    {cRejected && (
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-6 px-2 text-[11px]"
+                                        onClick={() => navigate(`/travel/edit/${child.id}`)}
+                                      >
+                                        Revise
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

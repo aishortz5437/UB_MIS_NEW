@@ -53,6 +53,8 @@ export default function WorkForm() {
     // Synced with existing DB columns
     order_no: '',
     order_date: '',
+    start_date: '',
+    due_date: '',
     forwarding_letter: '',
     invoice_no: '',
     firm: 'URBANBUILD™',
@@ -62,6 +64,10 @@ export default function WorkForm() {
   const isRnB = selectedDivision?.code === 'RnB';
   const isRequestingR2 = formData.status === 'Running R2' && originalStatus !== 'Running R2';
   const [financialData, setFinancialData] = useState<Work['financial_data'] | null>(null);
+  const [existingMetadata, setExistingMetadata] = useState<Record<string, any> | null>(null);
+  const [agreementUrl, setAgreementUrl] = useState<string>('');
+  const [agreementName, setAgreementName] = useState<string>('');
+  const [uploadingAgreement, setUploadingAgreement] = useState(false);
 
   useEffect(() => {
     async function fetchData() {
@@ -83,6 +89,9 @@ export default function WorkForm() {
           setIsPendingR2(!!fetchedWork.pending_r2_approval);
           setIsHandReceiptWork(fetchedWork.metadata?.type === 'Hand Receipt');
           setFinancialData(fetchedWork.financial_data || null);
+          setExistingMetadata((fetchedWork.metadata as Record<string, any>) || null);
+          setAgreementUrl((fetchedWork.metadata as any)?.agreement_url || '');
+          setAgreementName((fetchedWork.metadata as any)?.agreement_name || '');
           setFormData({
             ubqn: fetchedWork.ubqn || '',
             work_name: fetchedWork.work_name || '',
@@ -93,6 +102,8 @@ export default function WorkForm() {
             consultancy_cost: String(fetchedWork.consultancy_cost || 0),
             order_no: fetchedWork.order_no || '',
             order_date: fetchedWork.order_date ? fetchedWork.order_date.split('T')[0] : '',
+            start_date: (fetchedWork.start_date || (fetchedWork.metadata as any)?.start_date || '').split('T')[0],
+            due_date: (fetchedWork.due_date || (fetchedWork.metadata as any)?.due_date || '').split('T')[0],
             forwarding_letter: fetchedWork.forwarding_letter || '',
             invoice_no: fetchedWork.invoice_no || '',
             firm: fetchedWork.firm || 'URBANBUILD™',
@@ -167,8 +178,17 @@ export default function WorkForm() {
         // Mapping state to correct DB column names
         order_no: !isHandReceiptWork && finalStatus !== 'Pipeline' ? formData.order_no.trim() || null : null,
         order_date: !isHandReceiptWork && finalStatus !== 'Pipeline' ? formData.order_date || null : null,
+        start_date: formData.start_date || null,
+        due_date: formData.due_date || null,
         forwarding_letter: finalStatus.startsWith('Completed') ? formData.forwarding_letter.trim() || null : null,
         invoice_no: finalStatus.startsWith('Completed') ? formData.invoice_no.trim() || null : null,
+        metadata: {
+          ...(existingMetadata || {}),
+          start_date: formData.start_date || null,
+          due_date: formData.due_date || null,
+          agreement_url: agreementUrl || null,
+          agreement_name: agreementName || null,
+        },
       };
 
       // Auto-sync financial status when C1 or C2 are derived
@@ -185,16 +205,30 @@ export default function WorkForm() {
         workData.r2_approval_requested_by = user?.id || null;
       }
 
-      if (isEdit) {
+      const executeSave = async (payload: Partial<Work>) => {
+        if (isEdit) {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          return await supabase.from('works').update(payload as any).eq(id ? 'id' : 'sn_no', id).select();
+        }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await supabase.from('works').update(workData as any).eq(id ? 'id' : 'sn_no', id).select();
-        if (error) throw error;
-        if (!data || data.length === 0) throw new Error("Update failed. You may not have permission to modify this record.");
-      } else {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await supabase.from('works').insert(workData as any).select();
-        if (error) throw error;
-        if (!data || data.length === 0) throw new Error("Creation failed. You may not have permission to add a new record.");
+        return await supabase.from('works').insert(payload as any).select();
+      };
+
+      let { data, error } = await executeSave(workData);
+      if (error && (error.code === 'PGRST204' || /due_date|start_date/i.test(error.message))) {
+        const { start_date: _sd, due_date: _dd, ...fallbackPayload } = workData;
+        const retry = await executeSave(fallbackPayload);
+        data = retry.data;
+        error = retry.error;
+      }
+
+      if (error) throw error;
+      if (!data || data.length === 0) {
+        throw new Error(
+          isEdit
+            ? "Update failed. You may not have permission to modify this record."
+            : "Creation failed. You may not have permission to add a new record."
+        );
       }
 
       if (needsApproval) {
@@ -432,6 +466,109 @@ export default function WorkForm() {
                     </SelectContent>
                   </Select>
                 </div>
+
+                {/* DOS & DOC fields when status is Running R1 */}
+                {formData.status === 'Running R1' && (
+                  <div className="sm:col-span-2 grid gap-6 sm:grid-cols-2 p-4 rounded-lg bg-blue-50/50 border border-blue-100 animate-in fade-in zoom-in-95 duration-300">
+                    <div className="space-y-2">
+                      <Label htmlFor="start_date" className="text-blue-700 font-bold">DOS (Date of Start)</Label>
+                      <Input
+                        id="start_date"
+                        type="date"
+                        value={formData.start_date}
+                        onChange={(e) => handleChange('start_date', e.target.value)}
+                        className="border-blue-200 focus-visible:ring-blue-500"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="due_date" className="text-blue-700 font-bold">DOC (Date of Completion)</Label>
+                      <Input
+                        id="due_date"
+                        type="date"
+                        value={formData.due_date}
+                        onChange={(e) => handleChange('due_date', e.target.value)}
+                        className="border-blue-200 focus-visible:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Agreement Upload (up to 10 KB) for Completed C2 */}
+                {formData.status === 'Completed C2' && (
+                  <div className="sm:col-span-2 p-4 rounded-lg bg-amber-50/50 border border-amber-200 space-y-2 animate-in fade-in zoom-in-95 duration-300">
+                    <Label htmlFor="agreement_file" className="text-amber-800 font-bold">
+                      Upload Agreement (Max 10 KB)
+                    </Label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Input
+                        id="agreement_file"
+                        type="file"
+                        disabled={uploadingAgreement}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 10 * 1024) {
+                            toast({
+                              title: 'File too large',
+                              description: 'Agreement file must be 10 KB or less.',
+                              variant: 'destructive',
+                            });
+                            e.target.value = '';
+                            return;
+                          }
+                          setUploadingAgreement(true);
+                          try {
+                            const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+                            const path = `agreements/${Date.now()}_${safeName}`;
+                            const { error: upErr } = await supabase.storage.from('avatars').upload(path, file);
+                            if (!upErr) {
+                              const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(path);
+                              setAgreementUrl(urlData.publicUrl);
+                              setAgreementName(file.name);
+                            } else {
+                              const reader = new FileReader();
+                              reader.onload = () => {
+                                setAgreementUrl(String(reader.result || ''));
+                                setAgreementName(file.name);
+                              };
+                              reader.readAsDataURL(file);
+                            }
+                            setIsDirty(true);
+                          } finally {
+                            setUploadingAgreement(false);
+                          }
+                        }}
+                        className="max-w-sm border-amber-200 focus-visible:ring-amber-500"
+                      />
+                      {agreementName && (
+                        <div className="flex items-center gap-2 text-xs text-amber-800 font-medium">
+                          <span>{agreementName}</span>
+                          {agreementUrl && (
+                            <a
+                              href={agreementUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="underline text-blue-600 hover:text-blue-800"
+                            >
+                              View
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAgreementUrl('');
+                              setAgreementName('');
+                              setIsDirty(true);
+                            }}
+                            className="text-red-600 hover:underline ml-1"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Conditional Fields using order_no and order_date — hidden for Pipeline and Running R2 */}
                 {!isHandReceiptWork && formData.status !== 'Pipeline' && formData.status !== 'Running R2' && (

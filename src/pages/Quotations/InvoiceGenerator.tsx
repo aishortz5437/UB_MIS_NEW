@@ -1,11 +1,11 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { Printer, Plus, Trash2, ArrowLeft, Search, CheckCircle2, XCircle, Save, Loader2, Edit3, Phone } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { Quotation } from '@/types/database';
-import { getShorthand, getWorkBaseCost, formatDisplayUbqn } from '@/lib/utils';
+import { cn, getShorthand, getWorkBaseCost, formatDisplayUbqn } from '@/lib/utils';
 import { getReadableError } from '@/lib/errorHandler';
 
 // --- HELPER: CONVERT NUMBER TO INDIAN WORDS ---
@@ -48,6 +48,9 @@ const numberToWordsIndian = (num: number): string => {
 export default function InvoiceGenerator() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
+    const isEditMode = location.pathname.includes('/edit/');
+    const isViewOnly = Boolean(id && !isEditMode);
     const { toast } = useToast();
     const componentRef = useRef<HTMLDivElement>(null);
     const logoPath = '/Quotation-logo.png';
@@ -56,6 +59,7 @@ export default function InvoiceGenerator() {
     const [ubqnStatus, setUbqnStatus] = useState<'idle' | 'loading' | 'found' | 'not_found'>('idle');
     const [recentQuotes, setRecentQuotes] = useState<any[]>([]);
     const [isSaving, setIsSaving] = useState(false);
+    const [isLoadingInvoice, setIsLoadingInvoice] = useState(Boolean(id));
 
     useEffect(() => {
         const fetchRecent = async () => {
@@ -75,40 +79,47 @@ export default function InvoiceGenerator() {
     useEffect(() => {
         if (id) {
             const fetchInvoice = async () => {
-                const { data } = await (supabase as any).from('invoices').select('*').eq('id', id).single();
-                if (data) {
-                    setUbqn(data.ubqn || '');
-                    setHeader({
-                        firm: data.firm || 'URBANBUILD™',
-                        invoiceNumber: data.invoice_number || '',
-                        invoiceDate: data.invoice_date || '',
-                        ref: data.reference || '',
-                        refDate: data.reference_date || '',
-                        reverseCharge: 'No',
-                        state: data.state || 'Uttarakhand',
-                    });
-                    setBillTo({
-                        name: data.bill_to_name || 'Executive Engineer',
-                        address: data.bill_to_address || '',
-                        gstin: data.bill_to_gstin || '',
-                        state: data.bill_to_state || 'Uttarakhand',
-                    });
-                    setShipTo({
-                        enabled: data.ship_to_enabled || false,
-                        name: data.ship_to_name || '',
-                        address: data.ship_to_address || '',
-                        gstin: data.ship_to_gstin || '',
-                        state: data.ship_to_state || '',
-                    });
-                    setGstType(data.gst_type as 'intra' | 'inter' || 'intra');
-                    setGstRate(data.gst_rate || 9);
+                setIsLoadingInvoice(true);
+                try {
+                    const { data } = await (supabase as any).from('invoices').select('*').eq('id', id).single();
+                    if (data) {
+                        setUbqn(data.ubqn || '');
+                        setHeader({
+                            firm: data.firm || 'URBANBUILD™',
+                            invoiceNumber: data.invoice_number || '',
+                            invoiceDate: data.invoice_date || '',
+                            ref: data.reference || '',
+                            refDate: data.reference_date || '',
+                            reverseCharge: 'No',
+                            state: data.state || 'Uttarakhand',
+                        });
+                        setBillTo({
+                            name: data.bill_to_name || 'Executive Engineer',
+                            address: data.bill_to_address || '',
+                            gstin: data.bill_to_gstin || '',
+                            state: data.bill_to_state || 'Uttarakhand',
+                        });
+                        setShipTo({
+                            enabled: data.ship_to_enabled || false,
+                            name: data.ship_to_name || '',
+                            address: data.ship_to_address || '',
+                            gstin: data.ship_to_gstin || '',
+                            state: data.ship_to_state || '',
+                        });
+                        setGstType(data.gst_type as 'intra' | 'inter' || 'intra');
+                        setGstRate(data.gst_rate || 9);
 
-                    if (data.items && Array.isArray(data.items)) {
-                        setItems(data.items);
+                        if (data.items && Array.isArray(data.items)) {
+                            setItems(data.items);
+                        }
                     }
+                } finally {
+                    setIsLoadingInvoice(false);
                 }
             };
             fetchInvoice();
+        } else {
+            setIsLoadingInvoice(false);
         }
     }, [id]);
 
@@ -332,8 +343,56 @@ export default function InvoiceGenerator() {
     };
 
     return (
-        <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-56px)] md:h-screen bg-slate-50 p-4 font-sans">
+        <div className="flex flex-col h-[calc(100vh-56px)] md:h-screen bg-slate-100 font-sans overflow-hidden">
+            {isViewOnly && (
+                <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0 shadow-sm z-20">
+                    <div className="flex items-center gap-3">
+                        <button
+                            onClick={() => navigate('/invoices')}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-amber-600 bg-slate-50 hover:bg-amber-50 px-3 py-1.5 rounded-lg border border-slate-200 transition-colors"
+                        >
+                            <ArrowLeft size={14} /> Back
+                        </button>
+                        <div className="h-4 w-px bg-slate-200" />
+                        <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-1 text-[11px] font-black rounded-md tracking-wider uppercase flex items-center gap-1.5 shadow-xs bg-purple-100 text-purple-700 border border-purple-200">
+                                <Printer size={12} />
+                                Reprint / Preview
+                            </span>
+                            <span className="font-mono text-xs font-bold text-slate-800 hidden sm:inline-block">
+                                {header.invoiceNumber || formatDisplayUbqn(ubqn) || 'Invoice'}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => navigate(`/invoice/edit/${id}`)}
+                            className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-amber-700 bg-slate-50 hover:bg-amber-50 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors"
+                        >
+                            <Edit3 size={13} />
+                            <span>Edit</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handlePrint()}
+                            disabled={isLoadingInvoice}
+                            className="flex items-center gap-1.5 text-xs font-bold bg-amber-700 hover:bg-amber-800 text-white px-3.5 py-1.5 rounded-lg shadow-xs transition-colors disabled:opacity-70"
+                        >
+                            {isLoadingInvoice ? <Loader2 size={13} className="animate-spin" /> : <Printer size={13} />}
+                            <span>Print PDF</span>
+                        </button>
+                    </div>
+                </header>
+            )}
+
+            <div className={cn(
+                "flex-1 flex overflow-hidden relative",
+                isViewOnly ? "" : "flex-col lg:flex-row gap-6 bg-slate-50 p-4"
+            )}>
             {/* ===== LEFT PANEL: FORM ===== */}
+            {!isViewOnly && (
             <div className="w-full lg:w-1/3 bg-white p-5 rounded-lg shadow-sm border border-slate-200 overflow-y-auto">
                 <div className="flex items-center justify-between mb-4">
                     <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-amber-600">
@@ -540,9 +599,19 @@ export default function InvoiceGenerator() {
                     </button>
                 </div>
             </div>
+            )}
 
             {/* ===== RIGHT PANEL: A4 PREVIEW ===== */}
-            <div className="flex-1 bg-gray-200 rounded-lg border border-gray-300 flex justify-center overflow-auto p-8">
+            <div className={cn(
+                "flex-1 bg-gray-200 flex justify-center overflow-auto p-8 relative",
+                !isViewOnly && "rounded-lg border border-gray-300"
+            )}>
+                {isLoadingInvoice && (
+                    <div className="absolute inset-0 bg-slate-100/80 backdrop-blur-[1px] z-20 flex flex-col items-center justify-center gap-2">
+                        <Loader2 className="h-8 w-8 animate-spin text-amber-600" />
+                        <p className="text-sm font-bold text-slate-700">Loading invoice preview...</p>
+                    </div>
+                )}
                 <div ref={componentRef} className="bg-white shadow-2xl flex flex-col relative print:shadow-none" style={{ width: '210mm', minHeight: '297mm', padding: '12mm 15mm' }}>
 
                     {/* HEADER */}
@@ -730,6 +799,7 @@ export default function InvoiceGenerator() {
                         "IT Applications Developed by: Aetroniq Digital & Automation Services. (Powered By URBANBUILD™)
                     </div>
                 </div>
+            </div>
             </div>
         </div>
     );

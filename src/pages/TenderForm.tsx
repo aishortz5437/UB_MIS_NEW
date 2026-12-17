@@ -21,7 +21,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { notifyDirectors } from '@/lib/notifications';
 import { getReadableError } from '@/lib/errorHandler';
 import type { Division, Tender, Work } from '@/types/database';
-import { cn, ensureWreDivision } from '@/lib/utils';
+import { cn, ensureWreDivision, getShorthand } from '@/lib/utils';
 
 export default function TenderForm() {
     const navigate = useNavigate();
@@ -172,11 +172,18 @@ export default function TenderForm() {
                 }
             }
 
+            const deptShort = formData.department ? getShorthand(formData.department) : '';
+            const divShort = formData.sector ? getShorthand(formData.sector) : '';
+            const shorthandClient =
+                [divShort, deptShort, formData.address.trim()].filter(Boolean).join(' ') ||
+                formData.department.trim() ||
+                null;
+
             // -- Step 1: Upsert/Update summary into works table, get the id --
             const worksPayload = {
                 ubqn: standardizedUBQN,
                 work_name: formData.work_name.trim(),
-                client_name: formData.department.trim() || null,
+                client_name: shorthandClient,
                 division_id: formData.division_id,
                 address: formData.address.trim() || null,
                 status: finalStatus,
@@ -285,7 +292,7 @@ export default function TenderForm() {
     return (
         <AppLayout>
             <PageTransition>
-                <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6">
+                <div className="w-full space-y-6 px-4 py-6 sm:px-6">
                     {/* Header */}
                     <div>
                         <Link
@@ -405,7 +412,14 @@ export default function TenderForm() {
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="department" className="font-bold text-sm">Department</Label>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label htmlFor="department" className="font-bold text-sm">Department</Label>
+                                        {getShorthand(formData.department) && (
+                                            <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-black px-1.5 py-0.5 rounded">
+                                                {getShorthand(formData.department)}
+                                            </span>
+                                        )}
+                                    </div>
                                     <Input
                                         id="department"
                                         value={formData.department}
@@ -415,7 +429,14 @@ export default function TenderForm() {
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="sector" className="font-bold text-sm">Division</Label>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <Label htmlFor="sector" className="font-bold text-sm">Division</Label>
+                                        {getShorthand(formData.sector) && (
+                                            <span className="bg-blue-100 text-blue-800 border border-blue-200 text-[10px] font-black px-1.5 py-0.5 rounded">
+                                                {getShorthand(formData.sector)}
+                                            </span>
+                                        )}
+                                    </div>
                                     <Input
                                         id="sector"
                                         value={formData.sector}

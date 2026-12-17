@@ -49,6 +49,8 @@ export interface Work {
   subcategory: string | null;
   order_no: string | null;
   order_date: string | null;
+  start_date?: string | null;
+  due_date?: string | null;
   remarks_summary?: string | null;
   forwarding_letter: string | null;
   invoice_no: string | null;

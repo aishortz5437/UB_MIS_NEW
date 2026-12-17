@@ -45,7 +45,7 @@ interface WorksTableProps {
   onRejectR2?: (id: string, ubqn: string) => void;
 }
 
-type SortKey = 'ubqn' | 'client' | 'status' | 'tech_progress' | 'fin_progress';
+type SortKey = 'ubqn' | 'client' | 'status' | 'dos' | 'doc' | 'tech_progress' | 'fin_progress';
 
 export function WorksTable({ works, isLoading, showTechnicalProgress = false, onFilteredCountChange, onDisplayedWorksChange, onDelete, onApproveR2, onRejectR2 }: WorksTableProps) {
   const { hasPermission } = useAuth();
@@ -108,7 +108,13 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
     const { key, dir } = sortState;
     return [...filtered].sort((a, b) => {
       let cmp = 0;
-      if (key === 'tech_progress') {
+      if (key === 'dos' || key === 'doc') {
+        const dateStrA = key === 'dos' ? (a.start_date || a.order_date) : a.due_date;
+        const dateStrB = key === 'dos' ? (b.start_date || b.order_date) : b.due_date;
+        const timeA = dateStrA ? new Date(dateStrA).getTime() : 0;
+        const timeB = dateStrB ? new Date(dateStrB).getTime() : 0;
+        cmp = (Number.isNaN(timeA) ? 0 : timeA) - (Number.isNaN(timeB) ? 0 : timeB);
+      } else if (key === 'tech_progress') {
         cmp = getTechnicalChecklistProgress(a) - getTechnicalChecklistProgress(b);
       } else if (key === 'fin_progress') {
         cmp = getFinancialProgress(a) - getFinancialProgress(b);
@@ -128,6 +134,31 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
       return dir === 'asc' ? cmp : -cmp;
     });
   }, [works, sortState, statusFilter, clientFilter]);
+
+  const showDosDoc = useMemo(() => {
+    const dosDocStatuses = new Set(['Running R1', 'Completed C1', 'Completed C2', 'Completed C1*']);
+    return (
+      (statusFilter !== null && dosDocStatuses.has(statusFilter)) ||
+      (displayedWorks.length > 0 && displayedWorks.every((w) => dosDocStatuses.has(w.status)))
+    );
+  }, [statusFilter, displayedWorks]);
+
+  const formatShortDate = (value?: string | null) => {
+    if (!value) return '-';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  const totals = useMemo(() => {
+    const count = displayedWorks.length;
+    const totalCost = displayedWorks.reduce((sum, w) => sum + getWorkTotalCost(w), 0);
+    const totalFinReceived = displayedWorks.reduce((sum, w) => sum + (Number(w.financial_data?.amount) || 0), 0);
+    const avgTechProgress = count > 0
+      ? Math.round(displayedWorks.reduce((sum, w) => sum + getTechnicalChecklistProgress(w), 0) / count)
+      : 0;
+    return { totalCost, totalFinReceived, avgTechProgress };
+  }, [displayedWorks]);
 
   useEffect(() => {
     onFilteredCountChange?.(displayedWorks.length);
@@ -342,6 +373,32 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
                 </DropdownMenuContent>
               </DropdownMenu>
             </TableHead>
+            {showDosDoc && (
+              <>
+                <TableHead className="font-medium text-muted-foreground text-xs whitespace-nowrap" title="Date of Start">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('dos')}
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer select-none"
+                    title="Sort by Date of Start"
+                  >
+                    <span>DOS</span>
+                    {renderSortIcon('dos')}
+                  </button>
+                </TableHead>
+                <TableHead className="font-medium text-muted-foreground text-xs whitespace-nowrap" title="Date of Completion">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('doc')}
+                    className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer select-none"
+                    title="Sort by Date of Completion"
+                  >
+                    <span>DOC</span>
+                    {renderSortIcon('doc')}
+                  </button>
+                </TableHead>
+              </>
+            )}
             {showTechnicalProgress && (
               <TableHead className="text-right font-medium text-muted-foreground text-xs whitespace-nowrap">
                 <button
@@ -373,6 +430,27 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
           </TableRow>
         </TableHeader>
         <TableBody>
+          {displayedWorks.length > 0 && (
+            <TableRow className="bg-muted/30 hover:bg-muted/30 border-b font-semibold">
+              <TableCell colSpan={showDosDoc ? 7 : 5} className="px-4 py-2.5 text-xs uppercase tracking-wider text-muted-foreground">
+                Total ({displayedWorks.length} {displayedWorks.length === 1 ? 'work' : 'works'})
+              </TableCell>
+              {showTechnicalProgress && (
+                <TableCell className="text-right font-mono text-xs font-bold whitespace-nowrap py-2.5">
+                  {totals.avgTechProgress}%
+                </TableCell>
+              )}
+              <TableCell className="text-right font-mono text-sm font-black pr-6 text-primary font-heading whitespace-nowrap py-2.5">
+                ₹{totals.totalCost.toLocaleString('en-IN')}
+              </TableCell>
+              {showTechnicalProgress && (
+                <TableCell className="text-right font-mono text-xs font-bold whitespace-nowrap py-2.5 text-emerald-600 dark:text-emerald-400">
+                  ₹{totals.totalFinReceived.toLocaleString('en-IN')}
+                </TableCell>
+              )}
+              <TableCell />
+            </TableRow>
+          )}
           {displayedWorks.map((work, index) => {
             const displayClientName = (work.client_name || '').trim();
             const sanitizedClientName = displayClientName.toLowerCase() === 'executive engineer' ? '' : displayClientName;
@@ -448,6 +526,18 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
                   <StatusBadge status={work.status} pendingR2={work.pending_r2_approval} />
                 </TableCell>
 
+                {/* DOS & DOC (Running R1) */}
+                {showDosDoc && (
+                  <>
+                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap font-mono">
+                      {formatShortDate(work.start_date || work.order_date)}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground whitespace-nowrap font-mono">
+                      {formatShortDate(work.due_date)}
+                    </TableCell>
+                  </>
+                )}
+
                 {/* Technical Checklist Progress */}
                 {showTechnicalProgress && (
                   <TableCell className="text-right font-mono text-xs font-bold whitespace-nowrap">
@@ -480,6 +570,7 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
                   <TableCell className="text-right font-mono text-xs font-bold whitespace-nowrap">
                     {(() => {
                       const pct = getFinancialProgress(work);
+                      const received = Number(work.financial_data?.amount) || 0;
                       return (
                         <span className={
                           pct === 100
@@ -488,7 +579,7 @@ export function WorksTable({ works, isLoading, showTechnicalProgress = false, on
                             ? 'text-blue-600 dark:text-blue-400'
                             : 'text-muted-foreground'
                         }>
-                          {pct}%
+                          ₹{received.toLocaleString('en-IN')}
                         </span>
                       );
                     })()}

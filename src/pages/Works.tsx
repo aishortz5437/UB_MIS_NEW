@@ -212,7 +212,13 @@ export default function Works() {
       const WorkbookClass = ExcelJS.Workbook || (ExcelJS as any).default?.Workbook;
       const workbook = new WorkbookClass();
       const sheet = workbook.addWorksheet('Works', {
-        views: [{ state: 'frozen', ySplit: 4 }],
+        views: [{ state: 'frozen', ySplit: 4, showGridLines: true }],
+        pageSetup: {
+          orientation: 'landscape',
+          fitToPage: true,
+          fitToWidth: 1,
+          fitToHeight: 0,
+        },
       });
 
       const columns = [
@@ -222,18 +228,30 @@ export default function Works() {
         { header: 'Sector', key: 'sector', width: 12 },
         { header: 'Subcategory', key: 'subcategory', width: 14 },
         { header: 'Status', key: 'status', width: 16 },
+        { header: 'DOS', key: 'dos', width: 14 },
+        { header: 'DOC', key: 'doc', width: 14 },
         { header: 'Tech Progress', key: 'tech_progress', width: 15 },
         { header: 'Consultancy Cost', key: 'consultancy_cost', width: 20 },
         { header: 'Fin Progress', key: 'fin_progress', width: 15 },
         { header: 'Quotation', key: 'quotation', width: 22 },
+        { header: 'Agreement', key: 'agreement', width: 22 },
+        { header: 'Invoices', key: 'invoices', width: 26 },
       ];
       sheet.columns = columns.map(({ key, width }) => ({ key, width }));
 
-      // Fetch latest linked quotation per work (matching by work_id, full ubqn, or short ubqn)
-      const { data: allQuotations } = await supabase
-        .from('quotations')
-        .select('id, work_id, ubqn, reference_no, created_at')
-        .order('created_at', { ascending: false });
+      // Fetch latest linked quotation and invoices per work (matching by work_id, full ubqn, or short ubqn)
+      const [{ data: allQuotations, error: quotationsError }, { data: allInvoices, error: invoicesError }] = await Promise.all([
+        supabase
+          .from('quotations')
+          .select('id, work_id, ubqn, reference_no, created_at')
+          .order('created_at', { ascending: false }),
+        (supabase as any)
+          .from('invoices')
+          .select('*')
+          .order('created_at', { ascending: false }),
+      ]);
+      if (quotationsError) console.error('Error fetching quotations for export:', quotationsError);
+      if (invoicesError) console.error('Error fetching invoices for export:', invoicesError);
 
       const extractShortUbqn = (val?: string | null) =>
         (val || '').split('-').pop()?.split('/').pop()?.trim().toLowerCase() || '';
@@ -259,6 +277,42 @@ export default function Works() {
         }
       });
 
+      const normalizeKey = (val?: string | null) => (val || '').trim().toLowerCase();
+
+      const invoicesByWorkId = new Map<string, Array<{ id: string; label: string }>>();
+      const invoicesByUbqn = new Map<string, Array<{ id: string; label: string }>>();
+      const invoicesByShortUbqn = new Map<string, Array<{ id: string; label: string }>>();
+      const invoicesByNumber = new Map<string, Array<{ id: string; label: string }>>();
+      (allInvoices || []).forEach((inv: any) => {
+        const entry = {
+          id: inv.id,
+          label: String(inv.invoice_number || inv.reference || inv.ubqn || 'View Invoice'),
+        };
+        if (inv.work_id) {
+          const arr = invoicesByWorkId.get(inv.work_id) || [];
+          arr.push(entry);
+          invoicesByWorkId.set(inv.work_id, arr);
+        }
+        const normUbqn = normalizeKey(inv.ubqn);
+        if (normUbqn) {
+          const arr = invoicesByUbqn.get(normUbqn) || [];
+          arr.push(entry);
+          invoicesByUbqn.set(normUbqn, arr);
+        }
+        const short = extractShortUbqn(inv.ubqn);
+        if (short) {
+          const arr = invoicesByShortUbqn.get(short) || [];
+          arr.push(entry);
+          invoicesByShortUbqn.set(short, arr);
+        }
+        const normInvNo = normalizeKey(inv.invoice_number);
+        if (normInvNo) {
+          const arr = invoicesByNumber.get(normInvNo) || [];
+          arr.push(entry);
+          invoicesByNumber.set(normInvNo, arr);
+        }
+      });
+
       // Row 1: Title Heading (reflecting active filters)
       const activeDivisionLabel =
         divisionFilter !== 'all'
@@ -281,7 +335,7 @@ export default function Works() {
         .map((p) => p.trim().toUpperCase())
         .filter(Boolean);
 
-      sheet.mergeCells('A1:J1');
+      sheet.mergeCells('A1:N1');
       const titleCell = sheet.getCell('A1');
       titleCell.value = headingParts.length > 0
         ? `URBANBUILD™ — ${headingParts.join(' ')} WORKS REPORT`
@@ -289,16 +343,16 @@ export default function Works() {
       titleCell.font = { name: 'Calibri', size: 14, bold: true, color: { argb: 'FFFFFFFF' } };
       titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E293B' } };
       titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-      sheet.getRow(1).height = 30;
+      sheet.getRow(1).height = 32;
 
       // Row 2: Export Metadata
-      sheet.mergeCells('A2:J2');
+      sheet.mergeCells('A2:N2');
       const metaCell = sheet.getCell('A2');
       metaCell.value = `Exported on ${format(new Date(), 'dd MMM yyyy, hh:mm a')}  •  Total Works: ${worksToExport.length}`;
       metaCell.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF475569' } };
       metaCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
       metaCell.alignment = { vertical: 'middle', horizontal: 'center' };
-      sheet.getRow(2).height = 20;
+      sheet.getRow(2).height = 22;
 
       // Row 3: Spacer
       sheet.getRow(3).height = 8;
@@ -306,13 +360,19 @@ export default function Works() {
       // Row 4: Table Headers
       const headerRow = sheet.getRow(4);
       headerRow.values = columns.map((c) => c.header);
-      headerRow.height = 24;
+      headerRow.height = 28;
+      sheet.autoFilter = 'A4:N4';
       headerRow.eachCell((cell: any, colNumber: number) => {
         cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
         cell.alignment = {
           vertical: 'middle',
-          horizontal: colNumber >= 7 ? 'right' : colNumber === 4 || colNumber === 5 || colNumber === 6 ? 'center' : 'left',
+          horizontal:
+            colNumber >= 9 && colNumber <= 11
+              ? 'right'
+              : colNumber === 1 || (colNumber >= 4 && colNumber <= 8) || colNumber >= 12
+              ? 'center'
+              : 'left',
           wrapText: true,
         };
         cell.border = {
@@ -331,14 +391,25 @@ export default function Works() {
       };
 
       let totalCostSum = 0;
+      let totalFinReceivedSum = 0;
+      let totalTechPctSum = 0;
+      const formatExcelDate = (value?: string | null) => {
+        if (!value) return '-';
+        const d = new Date(value);
+        if (Number.isNaN(d.getTime())) return value;
+        return format(d, 'dd MMM yyyy');
+      };
 
       worksToExport.forEach((work, idx) => {
         const client = (work.client_name || '').trim();
         const sanitizedClient = client.toLowerCase() === 'executive engineer' ? '' : client;
         const techPct = getTechnicalChecklistProgress(work);
         const finPct = getFinancialProgress(work);
+        const finReceived = Number(work.financial_data?.amount) || 0;
         const cost = getWorkTotalCost(work);
         totalCostSum += cost;
+        totalFinReceivedSum += finReceived;
+        totalTechPctSum += techPct;
 
         const row = sheet.addRow({
           ubqn: work.ubqn?.includes('-') ? work.ubqn.split('-').pop()?.trim() : work.ubqn || '',
@@ -347,11 +418,39 @@ export default function Works() {
           sector: work.division?.code || '-',
           subcategory: work.subcategory || '-',
           status: work.status || '',
+          dos: formatExcelDate(work.start_date || (work.metadata as any)?.start_date || work.order_date),
+          doc: formatExcelDate(work.due_date || (work.metadata as any)?.due_date),
           tech_progress: techPct / 100,
           consultancy_cost: cost,
-          fin_progress: finPct / 100,
+          fin_progress: finReceived,
           quotation: '-',
+          agreement: '-',
+          invoices: work.invoice_no || '-',
         });
+
+        const agreementUrl = (work.metadata as any)?.agreement_url;
+        const agreementName = (work.metadata as any)?.agreement_name;
+        if (agreementUrl) {
+          const agCell = row.getCell('agreement');
+          agCell.value = {
+            text: agreementName || 'View Agreement',
+            hyperlink: agreementUrl,
+          };
+        }
+
+        const linkedInvoices =
+          invoicesByWorkId.get(work.id) ||
+          (work.ubqn ? invoicesByUbqn.get(normalizeKey(work.ubqn)) : undefined) ||
+          invoicesByShortUbqn.get(extractShortUbqn(work.ubqn)) ||
+          (work.invoice_no ? invoicesByNumber.get(normalizeKey(work.invoice_no)) : undefined) ||
+          [];
+        if (linkedInvoices.length > 0) {
+          const invCell = row.getCell('invoices');
+          invCell.value = {
+            text: linkedInvoices.map((i) => i.label).join(', '),
+            hyperlink: `${window.location.origin}/invoice/view/${linkedInvoices[0].id}`,
+          };
+        }
 
         const linkedQuote =
           quotationByWorkId.get(work.id) ||
@@ -367,6 +466,10 @@ export default function Works() {
 
         const isEven = idx % 2 === 1;
         const rowBg = isEven ? 'FFF8FAFC' : 'FFFFFFFF';
+        const workNameLines = Math.ceil(((work.work_name || '').length || 1) / 40);
+        const clientLines = Math.ceil(((sanitizedClient || '-').length || 1) / 24);
+        const maxLines = Math.max(1, workNameLines, clientLines);
+        row.height = Math.max(22, maxLines * 15 + 6);
 
         row.eachCell((cell: any, colNumber: number) => {
           cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
@@ -374,29 +477,69 @@ export default function Works() {
           cell.border = thinBorder;
           cell.alignment = {
             vertical: 'middle',
-            horizontal: colNumber >= 7 ? 'right' : colNumber === 4 || colNumber === 5 || colNumber === 6 ? 'center' : 'left',
-            wrapText: colNumber === 2 || colNumber === 3,
+            horizontal:
+              colNumber >= 9 && colNumber <= 11
+                ? 'right'
+                : colNumber === 1 || (colNumber >= 4 && colNumber <= 8)
+                ? 'center'
+                : 'left',
+            wrapText: colNumber === 2 || colNumber === 3 || colNumber === 14,
           };
 
           if (colNumber === 1) {
             cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF334155' } };
-          } else if (colNumber === 7 || colNumber === 9) {
-            const pct = colNumber === 7 ? techPct : finPct;
+          } else if (colNumber === 6) {
+            const st = (work.status || '').toLowerCase();
+            cell.font = {
+              name: 'Calibri',
+              size: 10,
+              bold: true,
+              color: {
+                argb: st.startsWith('completed')
+                  ? 'FF059669'
+                  : st.startsWith('running')
+                  ? 'FF2563EB'
+                  : 'FFD97706',
+              },
+            };
+          } else if (colNumber === 9) {
             cell.numFmt = '0%';
             cell.font = {
               name: 'Calibri',
               size: 10,
               bold: true,
-              color: { argb: pct === 100 ? 'FF059669' : pct >= 50 ? 'FF2563EB' : pct === 0 ? 'FFDC2626' : 'FF64748B' },
+              color: { argb: techPct === 100 ? 'FF059669' : techPct >= 50 ? 'FF2563EB' : techPct === 0 ? 'FFDC2626' : 'FF64748B' },
             };
-          } else if (colNumber === 8) {
+          } else if (colNumber === 10) {
             cell.numFmt = '₹#,##0';
             cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
-          } else if (colNumber === 10) {
+          } else if (colNumber === 11) {
+            cell.numFmt = '₹#,##0';
+            cell.font = {
+              name: 'Calibri',
+              size: 10,
+              bold: true,
+              color: { argb: finPct === 100 ? 'FF059669' : finPct >= 50 ? 'FF2563EB' : finPct === 0 ? 'FFDC2626' : 'FF64748B' },
+            };
+          } else if (colNumber === 12) {
             cell.alignment = { vertical: 'middle', horizontal: 'center' };
             if (linkedQuote) {
               cell.font = { name: 'Calibri', size: 10, underline: true, color: { argb: 'FF2563EB' } };
             } else {
+              cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF94A3B8' } };
+            }
+          } else if (colNumber === 13) {
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            if (agreementUrl) {
+              cell.font = { name: 'Calibri', size: 10, underline: true, color: { argb: 'FF2563EB' } };
+            } else {
+              cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF94A3B8' } };
+            }
+          } else if (colNumber === 14) {
+            cell.alignment = { vertical: 'middle', horizontal: 'center' };
+            if (linkedInvoices.length > 0) {
+              cell.font = { name: 'Calibri', size: 10, underline: true, color: { argb: 'FF2563EB' } };
+            } else if (!work.invoice_no) {
               cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF94A3B8' } };
             }
           }
@@ -404,6 +547,7 @@ export default function Works() {
       });
 
       // Summary Total Row
+      const avgTechPct = worksToExport.length > 0 ? Math.round(totalTechPctSum / worksToExport.length) : 0;
       const totalRow = sheet.addRow({
         ubqn: 'TOTAL',
         work_name: `${worksToExport.length} Works`,
@@ -411,24 +555,32 @@ export default function Works() {
         sector: '',
         subcategory: '',
         status: '',
-        tech_progress: '',
+        dos: '',
+        doc: '',
+        tech_progress: avgTechPct / 100,
         consultancy_cost: totalCostSum,
-        fin_progress: '',
+        fin_progress: totalFinReceivedSum,
         quotation: '',
+        agreement: '',
+        invoices: '',
       });
-      totalRow.height = 24;
+      totalRow.height = 26;
       totalRow.eachCell((cell: any, colNumber: number) => {
         cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
         cell.border = {
           top: { style: 'medium', color: { argb: 'FF94A3B8' } },
           bottom: { style: 'medium', color: { argb: 'FF94A3B8' } },
+          left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
         };
         cell.alignment = {
           vertical: 'middle',
-          horizontal: colNumber === 8 ? 'right' : 'left',
+          horizontal: colNumber === 1 ? 'center' : colNumber >= 9 && colNumber <= 11 ? 'right' : 'left',
         };
-        if (colNumber === 8) {
+        if (colNumber === 9) {
+          cell.numFmt = '0%';
+        } else if (colNumber === 10 || colNumber === 11) {
           cell.numFmt = '₹#,##0';
         }
       });

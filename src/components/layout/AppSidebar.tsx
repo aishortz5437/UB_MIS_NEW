@@ -18,6 +18,8 @@ import {
   Receipt,
   Mail,
   FileSpreadsheet,
+  BarChart3,
+  BadgeIndianRupee,
   Wallet, MapPin,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -31,14 +33,15 @@ import { useState } from 'react';
 
 // Define access rules for each navigation item
 const navigation = [
-  { name: 'Dashboard', href: '/', icon: LayoutDashboard, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
-  { name: 'Works', href: '/works', icon: Briefcase, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
-  { name: 'User Management', href: '/employees', icon: Users, access: ['Director', 'Assistant Director'] },
-  { name: 'Financials', href: '/finance', icon: Landmark, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
-  { name: 'Hierarchy', href: '/hierarchy', icon: Building2, access: ['Director', 'Assistant Director', 'Junior Engineer'] },
-  { name: 'Reports', href: '/reports', icon: FileSpreadsheet, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
-  { name: 'Travel Management', href: '/travel', icon: Wallet, access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer', 'Manager', 'HOD', 'Engineer', 'Intern', 'Pending'] },
-  { name: 'Third Party', href: '/third-party', icon: UserCheck, access: ['Director', 'Assistant Director', 'Admin'] },
+  { name: 'Dashboard', href: '/', icon: LayoutDashboard, color: 'text-sky-500', access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
+  { name: 'Works', href: '/works', icon: Briefcase, color: 'text-blue-500', access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
+  { name: 'User Management', href: '/employees', icon: Users, color: 'text-violet-500', access: ['Director', 'Assistant Director'] },
+  { name: 'Financials', href: '/finance', icon: Landmark, color: 'text-emerald-500', access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
+  { name: 'FDR Register', href: '/fdrs', icon: BadgeIndianRupee, color: 'text-teal-500', access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
+  { name: 'Hierarchy', href: '/hierarchy', icon: Building2, color: 'text-indigo-500', access: ['Director', 'Assistant Director', 'Junior Engineer'] },
+  { name: 'Reports', href: '/reports', icon: BarChart3, color: 'text-amber-500', access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer'] },
+  { name: 'Requisitions', href: '/travel', icon: Wallet, color: 'text-rose-500', access: ['Director', 'Assistant Director', 'Admin', 'Co-ordinator', 'Junior Engineer', 'Manager', 'HOD', 'Engineer', 'Intern', 'Pending'] },
+  { name: 'Third Party', href: '/third-party', icon: UserCheck, color: 'text-cyan-500', access: ['Director', 'Assistant Director', 'Admin'] },
 ];
 
 const addWorkSubItems = [
@@ -53,7 +56,7 @@ const invoiceGenSubItems = [
 ];
 
 const travelSubItems = [
-  { name: 'Travel Approvals', href: '/travel/approvals', icon: FileCheck2, color: 'text-amber-500', access: ['Director', 'Assistant Director'] },
+  { name: 'Requisition Approvals', href: '/travel/approvals', icon: FileCheck2, color: 'text-amber-500', access: ['Director', 'Assistant Director', 'Admin'] },
   { name: 'Ledger Overview', href: '/travel/director-dashboard', icon: Landmark, color: 'text-emerald-500', access: ['Director'] },
 ];
 
@@ -124,7 +127,8 @@ function AppSidebarContent() {
                 )}
                 <item.icon className={cn(
                   "h-5 w-5 transition-colors",
-                  isActive ? "text-sidebar-primary" : "group-hover:text-sidebar-foreground"
+                  item.color,
+                  isActive && "scale-105"
                 )} />
                 {item.name}
               </Link>
@@ -233,8 +237,8 @@ function AppSidebarContent() {
                 )
               )}
 
-              {/* Travel Management flat links — rendered right after Travel Management */}
-              {item.name === 'Travel Management' && (
+              {/* Requisitions flat links — rendered right after Requisitions */}
+              {item.name === 'Requisitions' && (
                 (() => {
                   const visibleTravelItems = travelSubItems.filter(sub => checkAccess(sub.access));
                   if (visibleTravelItems.length === 0) return null;

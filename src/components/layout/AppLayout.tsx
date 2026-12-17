@@ -20,7 +20,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="sticky top-0 z-40 flex h-14 w-full items-center gap-3 border-b bg-background/95 px-4 backdrop-blur md:hidden">
+      <div className="sticky top-0 z-40 flex h-14 w-full items-center gap-3 border-b bg-background/95 px-4 backdrop-blur md:hidden print:hidden">
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Open navigation">
@@ -33,8 +33,10 @@ export function AppLayout({ children }: AppLayoutProps) {
         </Sheet>
         <span className="text-sm font-semibold tracking-tight">URBANBUILD™</span>
       </div>
-      <AppSidebar />
-      <main className="pl-0 md:pl-64 pt-0 w-full flex-1 flex flex-col min-w-0">
+      <div className="print:hidden">
+        <AppSidebar />
+      </div>
+      <main className="pl-0 md:pl-64 print:pl-0 pt-0 w-full flex-1 flex flex-col min-w-0">
         <CompletedWorkBanner />
         <div className="min-h-screen w-full flex flex-col flex-1">
           {children}

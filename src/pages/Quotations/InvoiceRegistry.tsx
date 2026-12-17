@@ -227,10 +227,10 @@ export default function InvoiceRegistry() {
                           variant="outline"
                           size="sm"
                           className="h-8 border-amber-100 text-amber-600 hover:bg-amber-600 hover:text-white"
-                          onClick={() => navigate(`/invoice/edit/${invoice.id}`)}
+                          onClick={() => navigate(`/invoice/view/${invoice.id}`)}
                         >
                           <Printer className="h-3.5 w-3.5 mr-1.5" />
-                          <span className="text-[10px] font-bold uppercase">Reprint</span>
+                          <span className="text-[10px] font-bold uppercase">View / Print</span>
                         </Button>
                         {canDelete && (
                           <Button
